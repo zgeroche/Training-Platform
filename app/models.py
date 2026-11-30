@@ -266,3 +266,52 @@ class WhoopWorkout(Base):
     zone_five_milli: Mapped[int | None]
     updated_at: Mapped[datetime | None]
     raw: Mapped[dict[str, Any]]
+
+
+# ---------- food ----------
+# Built to sync with an offline phone later: ids are UUIDs either device can create, every row has
+# updated_at, and deletes are recorded (deleted_at) so the other device can learn about them.
+
+
+class Food(Base):
+    """A food with its nutrition for one serving."""
+
+    __tablename__ = "food"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, may be created by the client
+    name: Mapped[str]
+    brand: Mapped[str | None]
+    serving_name: Mapped[str]  # e.g. "1 cup", "2 slices"
+    serving_grams: Mapped[float | None]  # what one serving weighs; needed to measure it in grams
+    kcal: Mapped[float]
+    protein_g: Mapped[float]
+    carbs_g: Mapped[float]
+    fat_g: Mapped[float]
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(index=True)
+    deleted_at: Mapped[datetime | None]
+
+
+class Meal(Base):
+    """A saved meal or recipe. Its items are saved with it as one unit, so updated_at covers both."""
+
+    __tablename__ = "meal"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, may be created by the client
+    name: Mapped[str]
+    portions: Mapped[float]  # how many portions the listed items make (1 = eaten in one go)
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(index=True)
+    deleted_at: Mapped[datetime | None]
+
+
+class MealItem(Base):
+    """One food in a meal. Nutrition is worked out from the food, never copied here."""
+
+    __tablename__ = "meal_item"
+
+    meal_id: Mapped[str] = mapped_column(String, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    food_id: Mapped[str] = mapped_column(String, index=True)
+    quantity: Mapped[float]
+    unit: Mapped[str]  # serving | g

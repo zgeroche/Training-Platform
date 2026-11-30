@@ -65,7 +65,7 @@ function recColor(score) {
 }
 
 // ---------- top nav + theme toggle ----------
-// Call mountNav("runs" | "training" | "analytics" | "home") at the start of a page's script.
+// Call mountNav("runs" | "training" | "food" | "analytics" | "home") at the start of a page's script.
 // Changing the theme fires a "themechange" event so pages can redraw charts in the new colors.
 function currentTheme() {
   try { return localStorage.getItem("theme") || "auto"; } catch (e) { return "auto"; }
@@ -78,7 +78,8 @@ function setTheme(t) {
   window.dispatchEvent(new Event("themechange"));
 }
 function mountNav(active) {
-  const links = [["runs", "/runs", "Runs"], ["training", "/training", "Training"], ["analytics", "/analytics", "Analytics"]];
+  const links = [["runs", "/runs", "Runs"], ["training", "/training", "Training"], ["food", "/food", "Food"],
+                 ["analytics", "/analytics", "Analytics"]];
   const now = currentTheme();
   const nav = el("header", { class: "topnav" }, el("div", { class: "topnav-inner" },
     el("a", { class: "brand", href: "/" }, "Training Platform"),

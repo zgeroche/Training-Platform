@@ -24,6 +24,8 @@ from app.calendar_data import calendar_month
 from app.config import get_settings
 from app.db import SessionLocal, init_db, utcnow
 from app.days import cycle_on, day_context, day_for_moment
+from app.food import router as food_router
+from app.food_lookup import router as food_lookup_router
 from app.matching import RUN_SPORTS, rebuild_matches
 from app.models import (
     PlannedRun,
@@ -70,6 +72,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Training Platform", lifespan=lifespan)
+app.include_router(food_router)
+app.include_router(food_lookup_router)
 
 # The server listens on the home network so the phone can upload runs. Other devices on the
 # network may only reach the (key-protected) upload API; pages, run data and WHOOP controls
@@ -120,7 +124,7 @@ def index() -> str:
         waiting = s.scalars(
             select(WhoopWorkout)
             .where(WhoopWorkout.sport_name.in_(RUN_SPORTS))
-            .where(WhoopWorkout.start >= (newest_run or datetime.min) - timedelta(hours=1))
+            .where(WhoopWorkout.start >= (newest_run - timedelta(hours=1) if newest_run else datetime.min))
             .where(WhoopWorkout.id.not_in(select(RunMatch.whoop_workout_id)))
             .order_by(WhoopWorkout.start)
         ).all()
@@ -218,6 +222,7 @@ button:hover, .btn:hover {{ border-color:var(--accent); text-decoration:none; }}
   <section class=go>
     <a class=panel href=/runs><b>Runs →</b><span>Every run with its route, splits, pace and WHOOP heart rate.</span></a>
     <a class=panel href=/training><b>Training →</b><span>Your weekly plan, planned vs actual, and the race-day countdown.</span></a>
+    <a class=panel href=/food><b>Food →</b><span>Your regular foods and saved meals, with calories and macros.</span></a>
     <a class=panel href=/analytics><b>Analytics →</b><span>Trends by effort, readiness, sleep and recovery.</span></a>
   </section>
   <section class=home-grid>
@@ -247,6 +252,11 @@ def runs_page() -> FileResponse:
 @app.get("/analytics", include_in_schema=False)
 def analytics_page() -> FileResponse:
     return FileResponse(WEB_DIR / "analytics.html")
+
+
+@app.get("/food", include_in_schema=False)
+def food_page() -> FileResponse:
+    return FileResponse(WEB_DIR / "food.html")
 
 
 @app.get("/training", include_in_schema=False)

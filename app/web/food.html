@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food · Training Platform</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<style>
+  .page-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  @media (max-width: 1000px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+  .panel-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .panel-head h2 { margin: 0; }
+  .btn { font: inherit; font-size: 15px; padding: 8px 14px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line);
+         background: var(--surface); color: var(--fg); cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  :root[data-theme="dark"] .btn.primary { color: #04201d; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #04201d; } }
+  .btn.danger { color: var(--warn); margin-right: auto; }
+  input, select { font: inherit; width: 100%; min-width: 0; padding: 8px 10px; min-height: 40px; border-radius: 8px;
+                  border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .search { max-width: 320px; background: var(--surface); }
+
+  /* Each food or meal is one button, so the whole row opens its editor by mouse, touch or keyboard. */
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row { font: inherit; color: inherit; text-align: left; width: 100%; background: none; border: 0; border-top: 1px solid var(--line);
+         padding: 12px 8px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; }
+  .row:hover { background: var(--accent-soft); }
+  .row .name { font-weight: 600; overflow-wrap: anywhere; }
+  .row .detail { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .nutri { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nutri .kcal { font-weight: 700; font-size: 17px; }
+  .nutri .macros { font-size: 13px; color: var(--muted); }
+
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); padding: 20px;
+           width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  dialog.wide { width: min(760px, calc(100vw - 24px)); }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  dialog form { display: grid; gap: 14px; }
+  dialog h2 { margin: 0; }
+  dialog label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); align-content: start; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 520px) { .four { grid-template-columns: 1fr 1fr; } }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  .hint { margin: 0; font-size: 14px; color: var(--muted); }
+  .hint.check, .form-error { color: var(--warn); }
+  .form-error { margin: 0; font-size: 14px; }
+  .items { display: grid; gap: 10px; }
+  .item { display: grid; grid-template-columns: minmax(0, 2fr) 90px minmax(0, 1.2fr) 80px 40px; gap: 8px; align-items: center; }
+  .item .item-kcal { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .item .btn { padding: 0; }
+  @media (max-width: 640px) {
+    .item { grid-template-columns: 80px minmax(0, 1fr) 70px 40px; border-top: 1px solid var(--line); padding-top: 10px; }
+    .item > :first-child { grid-column: 1 / -1; }
+  }
+  /* USDA lookup, above the food form (a separate form, so Enter searches instead of saving) */
+  .lookup { display: grid; gap: 10px; margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px;
+            background: var(--surface-2); }
+  .lookup-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  @media (max-width: 520px) { .lookup-bar { grid-template-columns: 1fr auto; } .lookup-bar > :first-child { grid-column: 1 / -1; } }
+  .lookup .rows { max-height: 260px; overflow-y: auto; }
+  .lookup .row { padding: 8px; }
+  .lookup .row:focus-visible { outline-offset: -2px; }
+  .lookup .row[aria-pressed="true"] { background: var(--accent-soft); }
+  dialog .lookup-bar { gap: 8px; }
+  #food-dialog { width: min(620px, calc(100vw - 24px)); }
+  #food-form { margin-top: 14px; }
+  .totals { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+            display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>My foods</h1>
+      <p class="sub" id="summary">Loading…</p>
+    </div>
+    <input class="search" id="search" type="search" placeholder="Search foods and meals" aria-label="Search foods and meals">
+  </div>
+
+  <div class="columns">
+    <section class="panel" aria-labelledby="meals-h">
+      <div class="panel-head"><h2 id="meals-h">Saved meals</h2>
+        <button type="button" class="btn" id="add-meal" disabled>Add meal</button></div>
+      <ul class="rows" id="meals"></ul>
+    </section>
+    <section class="panel" aria-labelledby="foods-h">
+      <div class="panel-head"><h2 id="foods-h">Foods</h2>
+        <button type="button" class="btn" id="add-food" disabled>Add food</button></div>
+      <ul class="rows" id="foods"></ul>
+    </section>
+  </div>
+</main>
+
+<dialog id="food-dialog" aria-labelledby="food-title">
+  <h2 id="food-title">Add food</h2>
+  <section class="lookup" id="lookup" aria-label="Look up a food">
+    <form class="lookup-bar" id="lookup-form">
+      <input id="l-query" type="search" required minlength="2" maxlength="100" placeholder="Look up a food or brand"
+             aria-label="Look up a food or brand" autocomplete="off">
+      <select id="l-kind" aria-label="Kind of food">
+        <option value="basic">Basic foods</option>
+        <option value="packaged">Packaged brands</option>
+      </select>
+      <button type="submit" class="btn">Search</button>
+    </form>
+    <p class="hint" id="l-status" role="status"></p>
+    <ul class="rows" id="l-results" hidden></ul>
+    <label id="l-serving-label" hidden>Fill in the form using
+      <select id="l-serving"></select></label>
+  </section>
+  <form id="food-form">
+    <label>Name <input id="f-name" required maxlength="120" autocomplete="off"></label>
+    <label>Brand (optional) <input id="f-brand" maxlength="120" autocomplete="off"></label>
+    <div class="two">
+      <label>One serving is <input id="f-serving" required maxlength="120" placeholder="e.g. 1/2 cup" autocomplete="off"></label>
+      <label>Serving weight in grams (optional)
+        <input id="f-grams" type="number" inputmode="decimal" min="0.01" max="10000" step="any"></label>
+    </div>
+    <p class="hint">Add the weight if you'd like to measure this food in grams.</p>
+    <div class="four">
+      <label>Calories <input id="f-kcal" type="number" inputmode="decimal" min="0" max="10000" step="any" required></label>
+      <label>Protein (g) <input id="f-protein_g" type="number" inputmode="decimal" min="0" max="10000" step="any" required></label>
+      <label>Carbs (g) <input id="f-carbs_g" type="number" inputmode="decimal" min="0" max="10000" step="any" required></label>
+      <label>Fat (g) <input id="f-fat_g" type="number" inputmode="decimal" min="0" max="10000" step="any" required></label>
+    </div>
+    <p class="hint check" id="f-check" role="status" hidden></p>
+    <p class="form-error" id="f-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="f-delete">Delete</button>
+      <button type="button" class="btn" id="f-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save food</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="wide" id="meal-dialog" aria-labelledby="meal-title">
+  <form id="meal-form">
+    <h2 id="meal-title">Add meal</h2>
+    <div class="two">
+      <label>Name <input id="m-name" required maxlength="120" autocomplete="off"></label>
+      <label>Makes how many portions?
+        <input id="m-portions" type="number" inputmode="decimal" min="0.01" max="100" step="any" required></label>
+    </div>
+    <div class="items" id="m-items"></div>
+    <div><button type="button" class="btn" id="m-add-item">Add another food</button></div>
+    <div class="totals" id="m-totals" aria-live="polite"></div>
+    <p class="form-error" id="m-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="m-delete">Delete</button>
+      <button type="button" class="btn" id="m-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save meal</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/common.js"></script>
+<script>mountNav("food");</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const NUTRIENTS = ["kcal", "protein_g", "carbs_g", "fat_g"];
+const num = (v, digits = 1) => String(Number(v.toFixed(digits)));  // 5.0 -> "5"
+const macros = (n) => `P ${num(n.protein_g)} · C ${num(n.carbs_g)} · F ${num(n.fat_g)} g`;
+const readNumber = (input) => (input.value === "" ? null : Number(input.value));
+let library = { foods: [], meals: [] };
+
+// An id made here (not by the server) means saving again after a dropped connection can't add a duplicate.
+function newId() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
+}
+
+async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(`/api/food/${path}`, {
+      method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    throw new Error("The server didn't respond. Check that it's running, then try again.");
+  }
+  if (res.ok) return;
+  const detail = (await res.json().catch(() => ({}))).detail;
+  if (typeof detail === "string") throw new Error(detail);
+  const first = Array.isArray(detail) && detail[0];
+  throw new Error(first ? `Check ${String(first.loc[first.loc.length - 1]).replace(/_/g, " ")}: ${first.msg}` : `The server answered ${res.status}.`);
+}
+
+function showError(id, message) {
+  $(id).textContent = message || "";
+  $(id).hidden = !message;
+}
+
+/** Wire up a form so one save or delete runs at a time, errors show in the dialog, and success closes it. */
+function wireDialog({ dialog, form, error, cancel, remove, save, destroy }) {
+  let busy = false;
+  let armed = false;
+  const run = async (action) => {
+    if (busy) return;
+    busy = true;
+    showError(error, "");
+    form.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try {
+      await action();
+      dialog.close();
+      await load();
+    } catch (err) {
+      showError(error, err.message);
+    } finally {
+      busy = false;
+      form.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    }
+  };
+  const disarm = () => { armed = false; remove.textContent = "Delete"; };
+  form.addEventListener("submit", (e) => { e.preventDefault(); disarm(); run(save); });
+  remove.addEventListener("click", () => {
+    if (!armed) { armed = true; remove.textContent = "Click again to delete"; return; }
+    disarm();
+    run(destroy);
+  });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", (e) => { if (busy) e.preventDefault(); });  // Esc while saving
+  dialog.addEventListener("close", disarm);
+}
+
+// ---------- lists ----------
+
+function row(name, detail, nutrition, note, open) {
+  return el("li", {}, el("button", { type: "button", class: "row", onclick: open },
+    el("span", {}, el("span", { class: "name" }, name), el("br"), el("span", { class: "detail" }, detail)),
+    el("span", { class: "nutri" },
+      el("span", { class: "kcal" }, `${num(nutrition.kcal, 0)} kcal`), el("br"),
+      el("span", { class: "macros" }, macros(nutrition)),
+      note ? [el("br"), el("span", { class: "macros" }, note)].reduce((f, n) => (f.append(n), f), document.createDocumentFragment()) : "")));
+}
+
+function render() {
+  const q = $("search").value.trim().toLowerCase();
+  const has = (...texts) => !q || texts.some((t) => (t || "").toLowerCase().includes(q));
+  const foods = library.foods.filter((f) => has(f.name, f.brand));
+  const meals = library.meals.filter((m) => has(m.name, ...m.items.map((i) => i.food_name)));
+  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  $("summary").textContent = `${count(library.foods.length, "food")} · ${count(library.meals.length, "saved meal")}`;
+  $("add-food").disabled = false;
+  $("add-meal").disabled = library.foods.length === 0;
+
+  const empty = (text) => el("li", { class: "empty" }, text);
+  $("foods").replaceChildren(...(foods.length ? foods.map((f) => row(
+    f.name,
+    [f.brand, f.serving_name + (f.serving_grams ? ` (${num(f.serving_grams, 2)} g)` : "")].filter(Boolean).join(" · "),
+    f, "", () => openFood(f)))
+    : [empty(library.foods.length ? "No foods match your search." : "No foods yet. Look one up, or enter it from its label.")]));
+  $("meals").replaceChildren(...(meals.length ? meals.map((m) => row(
+    m.name, m.items.map((i) => i.food_name).join(", "), m.per_portion,
+    m.portions === 1 ? "" : `per portion, makes ${num(m.portions, 2)}`, () => openMeal(m)))
+    : [empty(library.meals.length ? "No meals match your search."
+      : library.foods.length ? "No saved meals yet. Build one from your foods." : "Add a food first, then combine foods into meals.")]));
+}
+
+async function load() {
+  try {
+    library = await getJSON("/api/food/library");
+    render();
+  } catch (err) {
+    $("summary").textContent = `Couldn't load your foods: ${err.message}`;
+  }
+}
+
+// ---------- food editor ----------
+
+let foodId = null;
+let lookupTurn = 0;
+let lookupFood = null;
+
+function checkMacros() {
+  const [kcal, p, c, f] = NUTRIENTS.map((n) => readNumber($(`f-${n}`)));
+  const fromMacros = 4 * p + 4 * c + 9 * f;
+  const gap = Math.abs(fromMacros - kcal);
+  const off = [kcal, p, c, f].every((v) => v != null) && gap > 25 && gap > 0.2 * Math.max(kcal, fromMacros);
+  $("f-check").hidden = !off;
+  $("f-check").textContent = off
+    ? `These macros add up to about ${num(fromMacros, 0)} kcal, not ${num(kcal, 0)}. Check for a typo. Fiber and label rounding can also cause a difference.`
+    : "";
+}
+
+function resetLookup() {
+  lookupTurn += 1;  // ignore any answer still on its way
+  $("l-query").value = "";
+  $("l-kind").value = "basic";
+  lookupStatus("Data from USDA FoodData Central. Or enter the food yourself below.");
+  clearLookupResults();
+}
+
+function openFood(food) {
+  foodId = food ? food.id : newId();
+  $("food-title").textContent = food ? "Edit food" : "Add food";
+  $("f-name").value = food ? food.name : "";
+  $("f-brand").value = food && food.brand ? food.brand : "";
+  $("f-serving").value = food ? food.serving_name : "";
+  $("f-grams").value = food && food.serving_grams ? food.serving_grams : "";
+  NUTRIENTS.forEach((n) => { $(`f-${n}`).value = food ? food[n] : ""; });
+  $("f-delete").hidden = !food;
+  $("lookup").hidden = !!food;
+  resetLookup();
+  showError("f-error", "");
+  checkMacros();
+  $("food-dialog").showModal();
+  $(food ? "f-name" : "l-query").focus();
+}
+
+// ---------- USDA lookup (fills in the food form; nothing is saved until Save food) ----------
+
+async function lookUp(path) {
+  let res;
+  try {
+    res = await fetch(`/api/food/lookup${path}`);
+  } catch (e) {
+    throw new Error("The server didn't respond. Check that it's running, then try again.");
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `The lookup failed (${res.status}).`);
+  return body;
+}
+
+function lookupStatus(message, isError = false) {
+  $("l-status").textContent = message;
+  $("l-status").className = isError ? "hint check" : "hint";
+}
+
+function clearLookupServings() {
+  $("l-serving-label").hidden = true;
+  $("l-serving").replaceChildren();
+  lookupFood = null;
+}
+
+function clearLookupResults() {
+  $("l-results").replaceChildren();
+  $("l-results").hidden = true;
+  clearLookupServings();
+}
+
+/** Run one lookup step. Only the newest one may update the page, so a slow, older answer can't replace it. */
+async function lookupStep(message, path, show) {
+  const turn = ++lookupTurn;
+  lookupStatus(message);
+  try {
+    const body = await lookUp(path);
+    if (turn === lookupTurn) show(body);
+  } catch (err) {
+    if (turn === lookupTurn) lookupStatus(err.message, true);
+  }
+}
+
+function lookupRow(result) {
+  const { kcal } = result.per_100;
+  const button = el("button", { type: "button", class: "row", "aria-pressed": "false", onclick: () => pickFood(result, button) },
+    el("span", {}, el("span", { class: "name" }, result.name),
+      result.brand || result.source ? el("span", { class: "detail" }, ` · ${result.brand || result.source}`) : ""),
+    el("span", { class: "nutri" }, el("span", { class: "macros" },
+      kcal == null ? "no calories listed" : `${num(kcal, 0)} kcal per 100 ${result.per_unit}`)));
+  return el("li", {}, button);
+}
+
+function pickFood(result, button) {
+  $("l-results").querySelectorAll(".row").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+  clearLookupServings();
+  lookupStep("Getting the details…", `/${result.fdc_id}`, (food) => {
+    lookupFood = food;
+    $("l-serving").replaceChildren(...food.servings.map((s, i) => el("option", { value: i },
+      s.serving_grams && s.serving_name !== `${num(s.serving_grams, 2)} g`
+        ? `${s.serving_name} (${num(s.serving_grams, 2)} g)` : s.serving_name)));
+    $("l-serving-label").hidden = false;
+    $("f-name").value = food.name;
+    $("f-brand").value = food.brand || "";
+    fillServing();
+  });
+}
+
+function fillServing() {
+  const s = lookupFood.servings[Number($("l-serving").value)];
+  $("f-serving").value = s.serving_name;
+  $("f-grams").value = s.serving_grams ?? "";
+  NUTRIENTS.forEach((n) => { $(`f-${n}`).value = s[n] ?? ""; });
+  showError("f-error", "");
+  checkMacros();
+  const names = { kcal: "calories", protein_g: "protein", carbs_g: "carbs", fat_g: "fat" };
+  const missing = NUTRIENTS.filter((n) => s[n] == null).map((n) => names[n]);
+  if (missing.length) lookupStatus(`USDA doesn't list ${missing.join(" or ")} for this food. Fill that in below, or pick another result.`, true);
+  else lookupStatus("Filled in below. Check it, change anything you like, then save.");
+}
+
+$("lookup-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  clearLookupResults();
+  const kind = $("l-kind").value;
+  lookupStep("Searching…", `?${new URLSearchParams({ q: $("l-query").value, kind })}`, ({ close, results }) => {
+    $("l-results").replaceChildren(...results.map(lookupRow));
+    $("l-results").hidden = !results.length;
+    $("l-results").scrollTop = 0;
+    const other = kind === "basic" ? "Packaged brands" : "Basic foods";
+    lookupStatus(!results.length ? `No matches. Try fewer words or ${other}.`
+      : close ? "Pick the closest match."
+        : `Nothing matched every word, so these are similar foods. You could also try fewer words or ${other}.`);
+  });
+});
+$("l-serving").addEventListener("change", fillServing);
+
+NUTRIENTS.forEach((n) => $(`f-${n}`).addEventListener("input", checkMacros));
+wireDialog({
+  dialog: $("food-dialog"), form: $("food-form"), error: "f-error", cancel: $("f-cancel"), remove: $("f-delete"),
+  save: () => {
+    lookupTurn += 1;  // a lookup still on its way mustn't change the form after it's sent
+    return api("PUT", `foods/${foodId}`, {
+      name: $("f-name").value, brand: $("f-brand").value || null,
+      serving_name: $("f-serving").value, serving_grams: readNumber($("f-grams")),
+      ...Object.fromEntries(NUTRIENTS.map((n) => [n, readNumber($(`f-${n}`))])),
+    });
+  },
+  destroy: () => api("DELETE", `foods/${foodId}`),
+});
+
+// ---------- meal editor ----------
+
+let mealId = null;
+const foodById = (id) => library.foods.find((f) => f.id === id);
+
+// Same math as item_nutrition() in app/food.py, for the live preview; the server's numbers are the saved ones.
+function itemNutrition({ food_id, quantity, unit }) {
+  const food = foodById(food_id);
+  const servings = unit === "g" ? quantity / food.serving_grams : quantity;
+  return Object.fromEntries(NUTRIENTS.map((n) => [n, food[n] * servings]));
+}
+
+function itemRow(item) {
+  const food = el("select", { "aria-label": "Food" }, library.foods.map((f) =>
+    el("option", { value: f.id }, f.brand ? `${f.name} (${f.brand})` : f.name)));
+  const quantity = el("input", { type: "number", inputmode: "decimal", min: "0.01", max: "10000", step: "any",
+                                 required: "", "aria-label": "Amount" });
+  const unit = el("select", { "aria-label": "Unit" });
+  const kcal = el("span", { class: "item-kcal" });
+  const remove = el("button", { type: "button", class: "btn", "aria-label": "Remove this food" }, "×");
+  const node = el("div", { class: "item" }, food, quantity, unit, kcal, remove);
+
+  const fillUnits = (selected) => {
+    const f = foodById(food.value);
+    unit.replaceChildren(el("option", { value: "serving" }, `× ${f.serving_name}`),
+                         ...(f.serving_grams ? [el("option", { value: "g" }, "grams")] : []));
+    unit.value = selected === "g" && f.serving_grams ? "g" : "serving";
+    unit.dataset.was = unit.value;
+  };
+  food.value = item.food_id;
+  quantity.value = item.quantity;
+  fillUnits(item.unit);
+
+  node.read = () => ({ food_id: food.value, quantity: Number(quantity.value) || 0, unit: unit.value });
+  node.showKcal = () => { kcal.textContent = `${num(itemNutrition(node.read()).kcal, 0)} kcal`; };
+  food.addEventListener("change", () => {
+    // A different food: start at one serving, since the old amount was for something else.
+    fillUnits("serving");
+    quantity.value = 1;
+    updateTotals();
+  });
+  unit.addEventListener("change", () => {
+    // Keep the same amount of food when switching units (2 servings of 40 g -> 80 g).
+    const grams = foodById(food.value).serving_grams;
+    const q = Number(quantity.value) || 0;
+    if (q && unit.value !== unit.dataset.was) quantity.value = num(unit.value === "g" ? q * grams : q / grams, 2);
+    unit.dataset.was = unit.value;
+    updateTotals();
+  });
+  quantity.addEventListener("input", updateTotals);
+  remove.addEventListener("click", () => { node.remove(); updateTotals(); $("m-add-item").focus(); });
+  return node;
+}
+
+function updateTotals() {
+  const nodes = [...$("m-items").children];
+  nodes.forEach((n) => n.showKcal());
+  const total = Object.fromEntries(NUTRIENTS.map((n) => [n, 0]));
+  nodes.map((n) => itemNutrition(n.read())).forEach((part) => NUTRIENTS.forEach((n) => { total[n] += part[n]; }));
+  const portions = Number($("m-portions").value) || 0;
+  const line = (label, n) => el("div", {}, el("b", {}, `${label}: ${num(n.kcal, 0)} kcal`), ` · ${macros(n)}`);
+  $("m-totals").replaceChildren(line("Whole meal", total));
+  if (portions > 0 && portions !== 1) {
+    $("m-totals").append(line("Per portion", Object.fromEntries(NUTRIENTS.map((n) => [n, total[n] / portions]))));
+  }
+}
+
+const firstItem = () => ({ food_id: library.foods[0].id, quantity: 1, unit: "serving" });
+
+function openMeal(meal) {
+  mealId = meal ? meal.id : newId();
+  $("meal-title").textContent = meal ? "Edit meal" : "Add meal";
+  $("m-name").value = meal ? meal.name : "";
+  $("m-portions").value = meal ? meal.portions : 1;
+  $("m-items").replaceChildren(...(meal ? meal.items : [firstItem()]).map(itemRow));
+  $("m-delete").hidden = !meal;
+  showError("m-error", "");
+  updateTotals();
+  $("meal-dialog").showModal();
+  $("m-name").focus();
+}
+
+$("m-portions").addEventListener("input", updateTotals);
+$("m-add-item").addEventListener("click", () => {
+  const node = itemRow(firstItem());
+  $("m-items").append(node);
+  updateTotals();
+  node.querySelector("select").focus();
+});
+wireDialog({
+  dialog: $("meal-dialog"), form: $("meal-form"), error: "m-error", cancel: $("m-cancel"), remove: $("m-delete"),
+  save: () => {
+    const items = [...$("m-items").children].map((n) => n.read());
+    if (!items.length) throw new Error("Add at least one food to this meal.");
+    return api("PUT", `meals/${mealId}`, { name: $("m-name").value, portions: readNumber($("m-portions")), items });
+  },
+  destroy: () => api("DELETE", `meals/${mealId}`),
+});
+
+$("add-food").addEventListener("click", () => openFood(null));
+$("add-meal").addEventListener("click", () => openMeal(null));
+$("search").addEventListener("input", render);
+load();
+</script>
+</body>
+</html>

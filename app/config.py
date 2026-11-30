@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     # Secret the phone app sends (X-API-Key header) to upload runs. Empty = uploads disabled.
     ingest_api_key: str = ""
 
+    # Free key for USDA food lookup. Empty = USDA's shared demo key, which allows only a few lookups.
+    usda_api_key: str = ""
+
     # Time zone for times shown in the app (IANA name). America/Denver = Mountain Time.
     local_timezone: str = "America/Denver"
 
