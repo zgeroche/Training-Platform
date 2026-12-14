@@ -72,10 +72,92 @@
   #food-form { margin-top: 14px; }
   .totals { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
             display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Day / My foods tabs ---------- */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tabs a { padding: 8px 14px; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .tabs a:hover { color: var(--fg); text-decoration: none; }
+  .tabs a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+  .view { display: grid; gap: 22px; }
+
+  /* ---------- day log ---------- */
+  .day-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .day-nav input { width: auto; background: var(--surface); }
+  .day-nav .btn { min-width: 40px; }
+  .stat .value small { font-size: .55em; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .complete-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+                  border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+  .complete-row p { margin: 0; font-size: 14px; color: var(--muted); }
+  .complete-row .done { color: var(--accent); font-weight: 600; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 22px; align-items: start; }
+  .slot h2 .sub-kcal { color: var(--muted); font-weight: 600; font-size: .9em; }
+  .slot .empty { padding: 10px 8px; text-align: left; border-top: 1px solid var(--line); }
+  .water-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .water-add input { width: 110px; }
+  .water-total { margin: 0 0 12px; font-size: 1.6rem; font-weight: 700; }
+  .water-total small { font-size: .9rem; font-weight: 600; color: var(--muted); }
+  .water-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .water-list .chip { display: flex; align-items: center; gap: 4px; padding: 2px 2px 2px 10px; border: 1px solid var(--line);
+                      border-radius: 999px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .water-list .btn { min-height: 28px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; }
+  .pick-list { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .pick-list .row { padding: 8px 10px; }
+  .pick-list .row:first-child { border-top: 0; }
+  .pick-list .row[aria-pressed="true"] { background: var(--accent-soft); }
+  .pick-list .row:focus-visible { outline-offset: -2px; }
+  .three { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 520px) { .three { grid-template-columns: 1fr 1fr; } .three > :first-child { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
 <main class="page">
+  <nav class="tabs" aria-label="Food views">
+    <a href="#day" id="tab-day">Day</a>
+    <a href="#foods" id="tab-foods">My foods</a>
+  </nav>
+
+  <div class="view" id="view-day" hidden>
+    <div class="page-head">
+      <div>
+        <h1 id="day-title">Today</h1>
+        <p class="sub" id="day-sub">Loading…</p>
+      </div>
+      <div class="day-nav">
+        <button type="button" class="btn" id="day-prev" aria-label="Previous day">‹</button>
+        <input type="date" id="day-pick" aria-label="Pick a day" min="2000-01-01" max="2100-01-01">
+        <button type="button" class="btn" id="day-next" aria-label="Next day">›</button>
+        <button type="button" class="btn" id="day-today">Today</button>
+      </div>
+    </div>
+
+    <section class="panel" aria-label="Day totals">
+      <div class="stats" id="day-stats"></div>
+      <div class="complete-row">
+        <p id="complete-note" role="status"></p>
+        <button type="button" class="btn" id="complete-btn"></button>
+      </div>
+    </section>
+
+    <p class="hint" id="day-hint" hidden></p>
+    <div class="slots" id="slots"></div>
+
+    <section class="panel" aria-labelledby="water-h">
+      <div class="panel-head"><h2 id="water-h">Water</h2></div>
+      <p class="water-total" id="water-total"></p>
+      <form class="water-add" id="water-form">
+        <button type="button" class="btn" data-oz="8">+8 oz</button>
+        <button type="button" class="btn" data-oz="16">+16 oz</button>
+        <button type="button" class="btn" data-oz="24">+24 oz</button>
+        <input id="water-oz" type="number" inputmode="decimal" min="0.1" max="500" step="any" placeholder="oz"
+               aria-label="Other amount in fluid ounces">
+        <button type="submit" class="btn">Add</button>
+      </form>
+      <p class="form-error" id="water-error" role="alert" hidden></p>
+      <ul class="water-list" id="water-list"></ul>
+    </section>
+  </div>
+
+  <div class="view" id="view-foods" hidden>
   <div class="page-head">
     <div>
       <h1>My foods</h1>
@@ -95,6 +177,7 @@
         <button type="button" class="btn" id="add-food" disabled>Add food</button></div>
       <ul class="rows" id="foods"></ul>
     </section>
+  </div>
   </div>
 </main>
 
@@ -160,6 +243,31 @@
   </form>
 </dialog>
 
+<dialog id="entry-dialog" aria-labelledby="entry-title">
+  <form id="entry-form">
+    <h2 id="entry-title">Add food</h2>
+    <label>Food or meal
+      <input id="e-search" type="search" placeholder="Search your foods and meals" autocomplete="off"></label>
+    <ul class="rows pick-list" id="e-list" aria-label="Your foods and meals"></ul>
+    <div class="two">
+      <label>Amount <input id="e-qty" type="number" inputmode="decimal" min="0.01" max="10000" step="any" required></label>
+      <label>Unit <select id="e-unit"></select></label>
+    </div>
+    <div class="three">
+      <label>Day <input id="e-day" type="date" required min="2000-01-01" max="2100-01-01"></label>
+      <label>Meal <select id="e-slot"></select></label>
+      <label>About when <input id="e-time" type="time" required></label>
+    </div>
+    <div class="totals" id="e-preview" aria-live="polite"></div>
+    <p class="form-error" id="e-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="e-delete">Delete</button>
+      <button type="button" class="btn" id="e-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="/static/common.js"></script>
 <script>mountNav("food");</script>
 <script>
@@ -201,7 +309,7 @@ function showError(id, message) {
 }
 
 /** Wire up a form so one save or delete runs at a time, errors show in the dialog, and success closes it. */
-function wireDialog({ dialog, form, error, cancel, remove, save, destroy }) {
+function wireDialog({ dialog, form, error, cancel, remove, save, destroy, after = load }) {
   let busy = false;
   let armed = false;
   const run = async (action) => {
@@ -212,7 +320,7 @@ function wireDialog({ dialog, form, error, cancel, remove, save, destroy }) {
     try {
       await action();
       dialog.close();
-      await load();
+      await after();
     } catch (err) {
       showError(error, err.message);
     } finally {
@@ -530,7 +638,265 @@ wireDialog({
 $("add-food").addEventListener("click", () => openFood(null));
 $("add-meal").addEventListener("click", () => openMeal(null));
 $("search").addEventListener("input", render);
-load();
+
+// ---------- Day log ----------
+// The day lives in the address (#day=2026-12-13), so Back works and a day can be bookmarked.
+
+const SLOTS = [["breakfast", "Breakfast", "07:30"], ["lunch", "Lunch", "12:00"], ["dinner", "Dinner", "18:30"], ["snack", "Snacks", null]];
+const pad = (n) => String(n).padStart(2, "0");
+const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => isoDate(new Date());
+const shiftDay = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoDate(d); };
+const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtTime = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`; };
+// Snacks have no set time: now, if logging for today; otherwise noon, to be adjusted.
+const defaultTime = (slot, day) => SLOTS.find((s) => s[0] === slot)[2] || (day === today() ? nowTime() : "12:00");
+const sumOf = (items) => Object.fromEntries(NUTRIENTS.map((n) => [n, items.reduce((t, i) => t + i[n], 0)]));
+
+let dayIso = null;
+let dayData = null;
+let dayTurn = 0;
+
+function showView() {
+  const foods = location.hash === "#foods";
+  $("view-foods").hidden = !foods;
+  $("view-day").hidden = foods;
+  $("tab-foods").setAttribute("aria-current", foods ? "page" : "false");
+  $("tab-day").setAttribute("aria-current", foods ? "false" : "page");
+  if (foods) return;
+  const m = /^#day=(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
+  openDay(m && !Number.isNaN(new Date(`${m[1]}T12:00:00`).getTime()) ? m[1] : today());
+}
+
+function goToDay(iso) {
+  if (iso) location.hash = `#day=${iso}`;
+}
+
+function openDay(iso) {
+  dayIso = iso;
+  $("day-pick").value = iso;
+  const d = new Date(`${iso}T12:00:00`);
+  const t = today();
+  $("day-title").textContent = iso === t ? "Today" : iso === shiftDay(t, -1) ? "Yesterday" : iso === shiftDay(t, 1) ? "Tomorrow"
+    : d.toLocaleDateString(undefined, { weekday: "long" });
+  $("day-sub").textContent = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  $("day-today").disabled = iso === t;
+  loadDay();
+}
+
+async function loadDay() {
+  const turn = ++dayTurn;  // only the newest load may draw, so a slow answer can't show the wrong day
+  try {
+    const data = await getJSON(`/api/food/days/${dayIso}`);
+    if (turn === dayTurn) { dayData = data; renderDay(); }
+  } catch (err) {
+    if (turn === dayTurn) $("day-sub").textContent = `Couldn't load this day: ${err.message}`;
+  }
+}
+
+function renderDay() {
+  const d = dayData;
+  const t = d.totals;
+  const stat = (label, value, unit) => el("div", { class: "stat" }, el("span", { class: "label" }, label),
+    el("span", { class: "value" }, value, unit ? el("small", {}, unit) : ""));
+  $("day-stats").replaceChildren(stat("Calories", num(t.kcal, 0), "kcal"), stat("Protein", num(t.protein_g), "g"),
+    stat("Carbs", num(t.carbs_g), "g"), stat("Fat", num(t.fat_g), "g"), stat("Water", num(d.water_fl_oz), "oz"));
+
+  $("complete-note").replaceChildren(d.complete
+    ? el("span", { class: "done" }, "✓ Complete. This day counts in balances and trends.")
+    : "Not marked complete yet, so this day won't count in balances or trends. Mark it once everything is logged.");
+  $("complete-btn").textContent = d.complete ? "Reopen day" : "Mark day complete";
+  $("complete-btn").classList.toggle("primary", !d.complete && d.entries.length > 0);
+
+  const canAdd = library.foods.length + library.meals.length > 0;
+  $("day-hint").hidden = canAdd;
+  $("day-hint").replaceChildren("To log something, first add it in ", el("a", { href: "#foods" }, "My foods"), ".");
+
+  $("slots").replaceChildren(...SLOTS.map(([key, label]) => {
+    const entries = d.entries.filter((e) => e.slot === key);
+    const sub = sumOf(entries);
+    const add = el("button", { type: "button", class: "btn", onclick: () => openEntry(null, key) }, "Add");
+    add.disabled = !canAdd;
+    return el("section", { class: "panel slot", "aria-label": label },
+      el("div", { class: "panel-head" },
+        el("h2", {}, label, entries.length ? el("span", { class: "sub-kcal" }, ` · ${num(sub.kcal, 0)} kcal`) : ""), add),
+      el("ul", { class: "rows" }, entries.length
+        ? entries.map((e) => row(e.name, [fmtTime(e.time), e.amount, e.brand].filter(Boolean).join(" · "), e, "", () => openEntry(e)))
+        : el("li", { class: "empty" }, "Nothing logged.")));
+  }));
+
+  $("water-total").replaceChildren(num(d.water_fl_oz), el("small", {}, " oz"));
+  // The additions behind the total, so a mistaken tap can be taken back.
+  $("water-list").replaceChildren(...d.water.map((w) => el("li", { class: "chip" },
+    el("span", {}, `${num(w.fl_oz)} oz`),
+    el("button", { type: "button", class: "btn", "aria-label": `Remove ${num(w.fl_oz)} oz`,
+                   onclick: (ev) => dayAction(ev.currentTarget, () => api("DELETE", `water/${w.id}`), "water-error") }, "×"))));
+}
+
+/** Run one quick day change (water, complete), keeping its button disabled until it's done, then reload the day. */
+async function dayAction(button, action, errorId) {
+  if (button.disabled) return;
+  button.disabled = true;
+  if (errorId) showError(errorId, "");
+  try {
+    await action();
+  } catch (err) {
+    if (errorId) showError(errorId, err.message);
+    else alert(err.message);
+  } finally {
+    button.disabled = false;
+    await loadDay();
+  }
+}
+
+function addWater(oz, button) {
+  if (!(oz > 0 && oz <= 500)) { showError("water-error", "Enter an amount between 0.1 and 500 oz."); return; }
+  dayAction(button, () => api("PUT", `water/${newId()}`, { day: dayIso, fl_oz: oz }), "water-error");
+}
+
+$("water-form").querySelectorAll("[data-oz]").forEach((b) => b.addEventListener("click", () => addWater(Number(b.dataset.oz), b)));
+$("water-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const oz = readNumber($("water-oz"));
+  if (oz == null) return;
+  addWater(oz, e.submitter || $("water-form").querySelector('[type="submit"]'));
+  $("water-oz").value = "";
+});
+$("complete-btn").addEventListener("click", (e) =>
+  dayAction(e.currentTarget, () => api("PUT", `days/${dayIso}`, { complete: !dayData.complete })));
+$("day-prev").addEventListener("click", () => goToDay(shiftDay(dayIso, -1)));
+$("day-next").addEventListener("click", () => goToDay(shiftDay(dayIso, 1)));
+$("day-today").addEventListener("click", () => goToDay(today()));
+$("day-pick").addEventListener("change", () => goToDay($("day-pick").value));
+
+// ---------- log entry editor ----------
+// The entry's own food or meal is computed from the entry's saved values (that's what the server does too),
+// so a food edited since doesn't change what was eaten. Anything else picked uses its current values.
+
+let entryId = null;
+let entryOrig = null;
+let pick = null;
+let timeTouched = false;
+
+function sources() {
+  const own = entryOrig && { kind: "logged", id: entryOrig.food_id || entryOrig.meal_id, isMeal: !!entryOrig.meal_id,
+    name: entryOrig.name, detail: "As logged" };
+  const list = [
+    ...library.meals.map((m) => ({ kind: "meal", id: m.id, isMeal: true, name: m.name, meal: m,
+      detail: m.portions === 1 ? "Saved meal" : `Saved meal · makes ${num(m.portions, 2)} portions` })),
+    ...library.foods.map((f) => ({ kind: "food", id: f.id, isMeal: false, name: f.name, food: f,
+      detail: [f.brand, f.serving_name].filter(Boolean).join(" · ") })),
+  ].filter((s) => !own || s.id !== own.id);
+  return own ? [own, ...list] : list;
+}
+
+function renderPickList() {
+  const q = $("e-search").value.trim().toLowerCase();
+  const items = sources().filter((s) => !q || s === pick || `${s.name} ${s.detail}`.toLowerCase().includes(q));
+  $("e-list").replaceChildren(...(items.length ? items.map((s) => el("li", {}, el("button", {
+    type: "button", class: "row", "aria-pressed": String(!!pick && s.id === pick.id && s.kind === pick.kind),
+    onclick: () => choose(s) }, el("span", {}, el("span", { class: "name" }, s.name), el("br"),
+      el("span", { class: "detail" }, s.detail)))))
+    : [el("li", { class: "empty" }, "Nothing matches. Add it in My foods first.")]));
+}
+
+/** Units this pick can be measured in, and the nutrition of one of each. */
+function unitsFor(s) {
+  if (s.kind === "logged") {
+    const o = entryOrig;
+    const servings = o.unit === "g" ? o.quantity / o.serving_grams : o.quantity;
+    const one = Object.fromEntries(NUTRIENTS.map((n) => [n, o[n] / servings]));
+    if (s.isMeal) return [{ unit: "portion", label: "portions", per: one }];
+    return [{ unit: "serving", label: `× ${o.serving_name}`, per: one },
+            ...(o.serving_grams ? [{ unit: "g", label: "grams", per: Object.fromEntries(NUTRIENTS.map((n) => [n, one[n] / o.serving_grams])) }] : [])];
+  }
+  if (s.kind === "meal") return [{ unit: "portion", label: "portions", per: s.meal.per_portion }];
+  const f = s.food;
+  return [{ unit: "serving", label: `× ${f.serving_name}`, per: f },
+          ...(f.serving_grams ? [{ unit: "g", label: "grams", per: Object.fromEntries(NUTRIENTS.map((n) => [n, f[n] / f.serving_grams])) }] : [])];
+}
+
+function choose(s, quantity = 1, unit = null) {
+  pick = s;
+  const units = unitsFor(s);
+  $("e-unit").replaceChildren(...units.map((u) => el("option", { value: u.unit }, u.label)));
+  $("e-unit").value = units.some((u) => u.unit === unit) ? unit : units[0].unit;
+  $("e-unit").dataset.was = $("e-unit").value;
+  $("e-qty").value = quantity;
+  renderPickList();
+  updatePreview();
+}
+
+function updatePreview() {
+  if (!pick) {
+    $("e-preview").replaceChildren(el("span", { class: "muted" }, "Pick a food or meal above."));
+    return;
+  }
+  const u = unitsFor(pick).find((x) => x.unit === $("e-unit").value);
+  const q = Number($("e-qty").value) || 0;
+  const n = Object.fromEntries(NUTRIENTS.map((k) => [k, u.per[k] * q]));
+  $("e-preview").replaceChildren(el("div", {}, el("b", {}, `${pick.name}: ${num(n.kcal, 0)} kcal`), ` · ${macros(n)}`));
+}
+
+function openEntry(entry, slot) {
+  entryOrig = entry;
+  entryId = entry ? entry.id : newId();
+  pick = null;
+  timeTouched = !!entry;
+  const label = (key) => SLOTS.find((s) => s[0] === key)[1];
+  $("entry-title").textContent = entry ? "Edit entry" : `Add to ${label(slot).toLowerCase()}`;
+  $("e-search").value = "";
+  $("e-slot").replaceChildren(...SLOTS.map(([key, name]) => el("option", { value: key }, name)));
+  $("e-slot").value = entry ? entry.slot : slot;
+  $("e-day").value = entry ? entry.day : dayIso;
+  $("e-time").value = entry ? entry.time : defaultTime(slot, dayIso);
+  $("e-unit").replaceChildren();
+  $("e-qty").value = 1;  // so Save without a pick asks for a food, not an amount
+  if (entry) choose(sources()[0], entry.quantity, entry.unit);
+  else { renderPickList(); updatePreview(); }
+  $("e-delete").hidden = !entry;
+  showError("e-error", "");
+  $("entry-dialog").showModal();
+  $(entry ? "e-qty" : "e-search").focus();
+}
+
+const retime = () => { if (!timeTouched) $("e-time").value = defaultTime($("e-slot").value, $("e-day").value); };
+$("e-search").addEventListener("input", renderPickList);
+$("e-search").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();  // Enter picks the first match instead of saving
+  const first = $("e-list").querySelector(".row");
+  if (first) first.click();
+});
+$("e-qty").addEventListener("input", updatePreview);
+$("e-unit").addEventListener("change", () => {
+  // Keep the same amount of food when switching units (2 servings of 40 g -> 80 g).
+  const grams = pick.kind === "logged" ? entryOrig.serving_grams : pick.food.serving_grams;
+  const q = Number($("e-qty").value) || 0;
+  if (q && $("e-unit").value !== $("e-unit").dataset.was) $("e-qty").value = num($("e-unit").value === "g" ? q * grams : q / grams, 2);
+  $("e-unit").dataset.was = $("e-unit").value;
+  updatePreview();
+});
+$("e-time").addEventListener("input", () => { timeTouched = true; });
+$("e-slot").addEventListener("change", retime);
+$("e-day").addEventListener("change", retime);
+
+wireDialog({
+  dialog: $("entry-dialog"), form: $("entry-form"), error: "e-error", cancel: $("e-cancel"), remove: $("e-delete"),
+  after: loadDay,
+  save: () => {
+    if (!pick) throw new Error("Pick a food or meal from the list.");
+    const body = { day: $("e-day").value, slot: $("e-slot").value, time: $("e-time").value,
+                   quantity: readNumber($("e-qty")), unit: $("e-unit").value };
+    body[pick.isMeal ? "meal_id" : "food_id"] = pick.id;
+    return api("PUT", `log/${entryId}`, body);
+  },
+  destroy: () => api("DELETE", `log/${entryId}`),
+});
+
+window.addEventListener("hashchange", showView);
+
+load().then(showView);
 </script>
 </body>
 </html>

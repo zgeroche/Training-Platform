@@ -315,3 +315,55 @@ class MealItem(Base):
     food_id: Mapped[str] = mapped_column(String, index=True)
     quantity: Mapped[float]
     unit: Mapped[str]  # serving | g
+
+
+class FoodLogEntry(Base):
+    """Something eaten on a day. Its name, serving and nutrition are copied in when it's logged,
+    so editing or deleting the food or meal later never changes what was eaten."""
+
+    __tablename__ = "food_log"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, may be created by the client
+    day: Mapped[date] = mapped_column(Date, index=True)  # local calendar day, picked by the user
+    slot: Mapped[str]  # breakfast | lunch | dinner | snack
+    time: Mapped[str]  # approximate local time eaten, "HH:MM"
+    food_id: Mapped[str | None] = mapped_column(String, index=True)  # where it came from (one of these two)
+    meal_id: Mapped[str | None] = mapped_column(String, index=True)
+    name: Mapped[str]
+    brand: Mapped[str | None]
+    serving_name: Mapped[str]  # a food's serving; for a meal, "portion"
+    serving_grams: Mapped[float | None]
+    quantity: Mapped[float]
+    unit: Mapped[str]  # serving | g | portion
+    kcal: Mapped[float]  # totals for the amount eaten, unrounded
+    protein_g: Mapped[float]
+    carbs_g: Mapped[float]
+    fat_g: Mapped[float]
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(index=True)
+    deleted_at: Mapped[datetime | None]
+
+
+class WaterLogEntry(Base):
+    """Water drunk on a day, no time of day. Separate additions (not one running total) so two devices
+    adding water offline can't overwrite each other; the day's amount is their sum."""
+
+    __tablename__ = "water_log"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, may be created by the client
+    day: Mapped[date] = mapped_column(Date, index=True)
+    fl_oz: Mapped[float]
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(index=True)
+    deleted_at: Mapped[datetime | None]
+
+
+class FoodDay(Base):
+    """A day's logging status. Only days marked complete count in balances and trends:
+    an unfinished log isn't a low-calorie day."""
+
+    __tablename__ = "food_day"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    complete: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime]

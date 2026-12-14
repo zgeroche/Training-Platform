@@ -25,6 +25,7 @@ from app.config import get_settings
 from app.db import SessionLocal, init_db, utcnow
 from app.days import cycle_on, day_context, day_for_moment
 from app.food import router as food_router
+from app.food_log import router as food_log_router
 from app.food_lookup import router as food_lookup_router
 from app.matching import RUN_SPORTS, rebuild_matches
 from app.models import (
@@ -73,6 +74,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Training Platform", lifespan=lifespan)
 app.include_router(food_router)
+app.include_router(food_log_router)
 app.include_router(food_lookup_router)
 
 # The server listens on the home network so the phone can upload runs. Other devices on the
@@ -222,7 +224,7 @@ button:hover, .btn:hover {{ border-color:var(--accent); text-decoration:none; }}
   <section class=go>
     <a class=panel href=/runs><b>Runs →</b><span>Every run with its route, splits, pace and WHOOP heart rate.</span></a>
     <a class=panel href=/training><b>Training →</b><span>Your weekly plan, planned vs actual, and the race-day countdown.</span></a>
-    <a class=panel href=/food><b>Food →</b><span>Your regular foods and saved meals, with calories and macros.</span></a>
+    <a class=panel href=/food><b>Food →</b><span>Log what you eat and drink each day, from your foods and saved meals.</span></a>
     <a class=panel href=/analytics><b>Analytics →</b><span>Trends by effort, readiness, sleep and recovery.</span></a>
   </section>
   <section class=home-grid>
