@@ -1,6 +1,6 @@
 ---
 name: start-server
-description: Start the Training Platform server (FastAPI + WHOOP poller) on http://localhost:8000 in a Terminal panel tab, unless it is already running.
+description: Start the Training Platform server (FastAPI + WHOOP poller) on http://localhost:8000 in its own PowerShell window that keeps running after the Claude app closes, unless it is already running.
 disable-model-invocation: true
 ---
 
@@ -13,17 +13,28 @@ disable-model-invocation: true
 2. **Check the setup exists.** `.venv\Scripts\python.exe` and `.env` must both exist in the project root.
    If either is missing, tell the user which one and point them to the Setup section of README.md. Don't start the server.
 
-3. **Start it in a Terminal panel tab** so the user can watch the logs and stop it with Ctrl-C.
-   Use `mcp__terminal__run_in_terminal` (load it with ToolSearch if it is deferred) with:
-   - command: `& '.\.venv\Scripts\python.exe' -m uvicorn app.main:app --host 0.0.0.0 --port 8000`
-     (listens on the home network so the phone app can upload runs; other devices can only reach
-     the key-protected `/api/samsung/` upload API, everything else is limited to this PC)
-   - cwd: the project root (absolute path)
-   - title: `server`
+3. **Start it in its own PowerShell window** so it keeps running after the Claude app closes.
+   Don't use the Terminal panel (`mcp__terminal__run_in_terminal`) or `Start-Process`: the app's shells run inside a
+   Windows job object, so anything they start is killed when the app closes. Starting it through WMI makes
+   Windows create the process outside that job. Run this in the PowerShell tool exactly as written:
 
-4. **Confirm it came up.** Read the tab with `mcp__terminal__read_terminal` (`wait_for_output_ms` about 5000).
-   - If it shows `Uvicorn running on http://0.0.0.0:8000`, it worked.
-   - If it shows an error (for example a traceback, or the port already in use), report the relevant lines.
+   ```powershell
+   $cmd = @'
+   powershell.exe -NoExit -Command "$Host.UI.RawUI.WindowTitle = 'Training Platform server'; & '.\.venv\Scripts\python.exe' -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+   '@
+   $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd.Trim(); CurrentDirectory = 'C:\Dev\Workout Platform' }
+   "ReturnValue=$($r.ReturnValue) PID=$($r.ProcessId)"
+   ```
 
-5. **Report briefly.** Say that the server is running, link the tab as `[server](#terminal/<tab_id>)`, and give the status page, http://localhost:8000.
-   Mention that it syncs WHOOP right away, then every `SYNC_INTERVAL_MINUTES`.
+   `ReturnValue=0` means the window opened. The server listens on the home network so the phone app can upload
+   runs; other devices can only reach the key-protected `/api/samsung/` upload API, everything else is limited to this PC.
+
+4. **Confirm it came up.** You can't read that window's output, so wait for the port instead (up to about 20 seconds):
+   `$ok=$false; foreach ($i in 1..20) { if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) { $ok=$true; break }; Start-Sleep 1 }; $ok`
+   - If `True`, it worked.
+   - If `False`, the server probably failed on startup. Tell the user to look at the **Training Platform server**
+     window for the error (the window stays open because of `-NoExit`).
+
+5. **Report briefly.** Say that the server is running in its own window titled **Training Platform server**, and give the status page, http://localhost:8000.
+   Mention that it syncs WHOOP right away, then every `SYNC_INTERVAL_MINUTES`, and that it keeps running after the
+   Claude app closes. To stop it, press Ctrl-C in that window or close the window.
