@@ -26,6 +26,7 @@ from app.db import SessionLocal, init_db, utcnow
 from app.days import cycle_on, day_context, day_for_moment
 from app.food import router as food_router
 from app.food_log import router as food_log_router
+from app.food_plan import router as food_plan_router
 from app.food_lookup import router as food_lookup_router
 from app.matching import RUN_SPORTS, rebuild_matches
 from app.models import (
@@ -75,6 +76,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Training Platform", lifespan=lifespan)
 app.include_router(food_router)
 app.include_router(food_log_router)
+app.include_router(food_plan_router)
 app.include_router(food_lookup_router)
 
 # The server listens on the home network so the phone can upload runs. Other devices on the

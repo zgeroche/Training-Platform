@@ -38,7 +38,8 @@ def _day(day=DAY):
 
 def test_an_empty_day_is_not_complete_and_has_zero_totals():
     assert _day() == {"day": DAY, "complete": False, "entries": [], "water": [],
-                      "totals": {"kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0}, "water_fl_oz": 0}
+                      "totals": {"kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0}, "water_fl_oz": 0,
+                      "plan": None, "planned": [], "planned_totals": None}
 
 
 def test_logging_foods_and_meals_adds_up_the_day_in_time_order():

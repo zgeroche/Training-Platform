@@ -24,6 +24,30 @@ def init_db() -> None:
     from app import models  # noqa: F401  (registers tables)
 
     models.Base.metadata.create_all(engine)
+    _add_missing_columns(models.Base.metadata)
+
+
+def _add_missing_columns(metadata) -> None:
+    """create_all makes new tables but never changes existing ones. Add any new optional (nullable)
+    columns, and their indexes, to tables that already exist; anything else needs a hand-written step."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table in metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            have = {c["name"] for c in inspector.get_columns(table.name)}
+            added = [c for c in table.columns if c.name not in have]
+            for column in added:
+                if not column.nullable:
+                    raise RuntimeError(f"{table.name}.{column.name} is new and required; add it by hand")
+                kind = column.type.compile(dialect=engine.dialect)
+                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}'))
+            if added:
+                for index in table.indexes:
+                    index.create(conn, checkfirst=True)
 
 
 def utcnow() -> datetime:

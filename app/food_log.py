@@ -53,6 +53,7 @@ class LogEntryIn(BaseModel):
     meal_id: UUID | None = None
     quantity: Quantity
     unit: Literal["serving", "g", "portion"] = "serving"
+    plan_item_id: UUID | None = None  # the planned item this was logged from ("Ate it"); kept if left out
 
     @model_validator(mode="after")
     def _one_source(self) -> "LogEntryIn":
@@ -135,7 +136,7 @@ def _amount(entry: FoodLogEntry) -> str:
 def entry_dict(e: FoodLogEntry) -> dict:
     return {
         "id": e.id, "day": e.day.isoformat(), "slot": e.slot, "time": e.time,
-        "food_id": e.food_id, "meal_id": e.meal_id, "name": e.name, "brand": e.brand,
+        "food_id": e.food_id, "meal_id": e.meal_id, "plan_item_id": e.plan_item_id, "name": e.name, "brand": e.brand,
         "serving_name": e.serving_name, "serving_grams": e.serving_grams,
         "quantity": e.quantity, "unit": e.unit, "amount": _amount(e),
         **_rounded({n: getattr(e, n) for n in NUTRIENTS}),
@@ -148,6 +149,8 @@ def water_dict(w: WaterLogEntry) -> dict:
 
 
 def day_dict(s: Session, day: date) -> dict:
+    from app.food_plan import planned_for_day  # imports this module
+
     entries = s.scalars(
         select(FoodLogEntry).where(FoodLogEntry.day == day, FoodLogEntry.deleted_at.is_(None))
         .order_by(FoodLogEntry.time, FoodLogEntry.created_at)
@@ -164,6 +167,7 @@ def day_dict(s: Session, day: date) -> dict:
         "water": [water_dict(w) for w in water],
         "totals": _rounded(add_up([{n: getattr(e, n) for n in NUTRIENTS} for e in entries])),  # add first, round last
         "water_fl_oz": round(sum(w.fl_oz for w in water), 1),
+        **planned_for_day(s, day, entries),
     }
 
 
@@ -210,6 +214,8 @@ def save_entry(entry_id: UUID, body: LogEntryIn) -> dict:
                 _copy_meal(s, entry, meal_id, body.quantity)
         entry.day, entry.slot, entry.time = body.day, body.slot, body.time
         entry.quantity, entry.unit, entry.updated_at = body.quantity, body.unit, now
+        if "plan_item_id" in body.model_fields_set:
+            entry.plan_item_id = str(body.plan_item_id) if body.plan_item_id else None
         s.add(entry)
         s.commit()
         return entry_dict(entry)

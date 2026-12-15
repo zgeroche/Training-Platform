@@ -329,6 +329,7 @@ class FoodLogEntry(Base):
     time: Mapped[str]  # approximate local time eaten, "HH:MM"
     food_id: Mapped[str | None] = mapped_column(String, index=True)  # where it came from (one of these two)
     meal_id: Mapped[str | None] = mapped_column(String, index=True)
+    plan_item_id: Mapped[str | None] = mapped_column(String, index=True)  # set when logged with "Ate it"
     name: Mapped[str]
     brand: Mapped[str | None]
     serving_name: Mapped[str]  # a food's serving; for a meal, "portion"
@@ -366,4 +367,48 @@ class FoodDay(Base):
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     complete: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime]
+
+
+class FoodPlan(Base):
+    """One version of the weekly food plan, used from `starts_on` until the next version starts.
+    Saved as one unit with its items, so updated_at covers both."""
+
+    __tablename__ = "food_plan"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, may be created by the client
+    starts_on: Mapped[date] = mapped_column(Date, index=True)
+    name: Mapped[str | None]
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(index=True)
+    deleted_at: Mapped[datetime | None]
+
+
+class FoodPlanItem(Base):
+    """Something planned for one weekday. Nutrition comes from the food or meal when shown,
+    and is copied into the log only when it's eaten ("Ate it")."""
+
+    __tablename__ = "food_plan_item"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, kept across saves of the plan
+    plan_id: Mapped[str] = mapped_column(String, index=True)
+    weekday: Mapped[int] = mapped_column(Integer)  # 0 = Monday
+    slot: Mapped[str]  # breakfast | lunch | dinner | snack
+    time: Mapped[str]  # "HH:MM", used as the log time when eaten
+    position: Mapped[int] = mapped_column(Integer)
+    food_id: Mapped[str | None] = mapped_column(String)  # one of these two
+    meal_id: Mapped[str | None] = mapped_column(String)
+    quantity: Mapped[float]
+    unit: Mapped[str]  # serving | g | portion
+
+
+class FoodPlanSkip(Base):
+    """A planned item skipped on one day. Un-skipping keeps the row (skipped = False) so a device
+    that's been offline learns about it."""
+
+    __tablename__ = "food_plan_skip"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    plan_item_id: Mapped[str] = mapped_column(String, primary_key=True)
+    skipped: Mapped[bool] = mapped_column(Boolean)
     updated_at: Mapped[datetime]

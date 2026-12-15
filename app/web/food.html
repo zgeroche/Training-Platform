@@ -107,12 +107,32 @@
   .pick-list .row:focus-visible { outline-offset: -2px; }
   .three { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 12px; }
   @media (max-width: 520px) { .three { grid-template-columns: 1fr 1fr; } .three > :first-child { grid-column: 1 / -1; } }
+
+  /* planned rows on the Day view: dashed and quieter than what's been eaten */
+  .planned { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center;
+             padding: 10px 8px; border-top: 1px dashed var(--line); }
+  .planned .name { font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+  .planned .detail { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .planned .nutri { color: var(--muted); }
+  .planned-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .planned-actions .btn { min-height: 34px; padding: 4px 12px; font-size: 14px; }
+  .planned.skipped .name, .planned.skipped .nutri .kcal { text-decoration: line-through; }
+  .planned-note { margin: 12px 0 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .planned-note b { color: var(--fg); }
+  /* week plan */
+  .plan-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .plan-controls select { width: auto; max-width: 100%; background: var(--surface); }
+  .day-macros { margin: -6px 0 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  label.check { display: flex; gap: 8px; align-items: center; color: var(--fg); font-size: 15px; }
+  label.check input { width: auto; min-height: 0; }
+  .days-check { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 </style>
 </head>
 <body>
 <main class="page">
   <nav class="tabs" aria-label="Food views">
     <a href="#day" id="tab-day">Day</a>
+    <a href="#plan" id="tab-plan">Week plan</a>
     <a href="#foods" id="tab-foods">My foods</a>
   </nav>
 
@@ -132,6 +152,7 @@
 
     <section class="panel" aria-label="Day totals">
       <div class="stats" id="day-stats"></div>
+      <p class="planned-note" id="planned-note" hidden></p>
       <div class="complete-row">
         <p id="complete-note" role="status"></p>
         <button type="button" class="btn" id="complete-btn"></button>
@@ -139,6 +160,7 @@
     </section>
 
     <p class="hint" id="day-hint" hidden></p>
+    <p class="form-error" id="day-error" role="alert" hidden></p>
     <div class="slots" id="slots"></div>
 
     <section class="panel" aria-labelledby="water-h">
@@ -155,6 +177,29 @@
       <p class="form-error" id="water-error" role="alert" hidden></p>
       <ul class="water-list" id="water-list"></ul>
     </section>
+  </div>
+
+  <div class="view" id="view-plan" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Week plan</h1>
+        <p class="sub" id="plan-sub">Loading…</p>
+      </div>
+      <div class="plan-controls" id="plan-controls" hidden>
+        <select id="plan-version" aria-label="Plan version"></select>
+        <button type="button" class="btn" id="plan-edit">Edit version</button>
+        <button type="button" class="btn" id="plan-new">New version</button>
+      </div>
+    </div>
+    <p class="hint">What you usually eat each day. It shows on each day's log, ready to confirm with Ate it or Skip;
+      only what you eat counts in the totals.</p>
+    <p class="hint" id="plan-hint" hidden></p>
+    <section class="panel" id="plan-empty" hidden>
+      <p>No week plan yet. Create one, then add what you usually eat on each day.</p>
+      <button type="button" class="btn primary" id="plan-create">Create week plan</button>
+    </section>
+    <p class="form-error" id="plan-error" role="alert" hidden></p>
+    <div class="slots" id="plan-days"></div>
   </div>
 
   <div class="view" id="view-foods" hidden>
@@ -254,7 +299,8 @@
       <label>Unit <select id="e-unit"></select></label>
     </div>
     <div class="three">
-      <label>Day <input id="e-day" type="date" required min="2000-01-01" max="2100-01-01"></label>
+      <label id="e-day-label">Day <input id="e-day" type="date" required min="2000-01-01" max="2100-01-01"></label>
+      <label id="e-weekday-label" hidden>Day <select id="e-weekday"></select></label>
       <label>Meal <select id="e-slot"></select></label>
       <label>About when <input id="e-time" type="time" required></label>
     </div>
@@ -264,6 +310,38 @@
       <button type="button" class="btn danger" id="e-delete">Delete</button>
       <button type="button" class="btn" id="e-cancel">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="version-dialog" aria-labelledby="version-title">
+  <form id="version-form">
+    <h2 id="version-title">New version</h2>
+    <p class="hint">Each day's log uses the latest version that has started by then, so earlier days keep their own.</p>
+    <div class="two">
+      <label>Starts on <input id="v-start" type="date" required min="2000-01-01" max="2100-01-01"></label>
+      <label>Name (optional) <input id="v-name" maxlength="80" autocomplete="off" placeholder="e.g. Distance phase"></label>
+    </div>
+    <label class="check" id="v-copy-label"><input type="checkbox" id="v-copy" checked> Start with a copy of the selected version</label>
+    <p class="form-error" id="v-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="v-delete">Delete</button>
+      <button type="button" class="btn" id="v-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="copy-dialog" aria-labelledby="copy-title">
+  <form id="copy-form">
+    <h2 id="copy-title">Copy day</h2>
+    <p class="hint">This replaces what's planned on the days you pick.</p>
+    <div class="days-check" id="copy-days"></div>
+    <p class="form-error" id="c-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="c-delete" hidden>Delete</button>
+      <button type="button" class="btn" id="c-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Copy</button>
     </div>
   </form>
 </dialog>
@@ -658,12 +736,13 @@ let dayData = null;
 let dayTurn = 0;
 
 function showView() {
-  const foods = location.hash === "#foods";
-  $("view-foods").hidden = !foods;
-  $("view-day").hidden = foods;
-  $("tab-foods").setAttribute("aria-current", foods ? "page" : "false");
-  $("tab-day").setAttribute("aria-current", foods ? "false" : "page");
-  if (foods) return;
+  const view = location.hash === "#foods" ? "foods" : location.hash === "#plan" ? "plan" : "day";
+  for (const v of ["day", "plan", "foods"]) {
+    $(`view-${v}`).hidden = v !== view;
+    $(`tab-${v}`).setAttribute("aria-current", v === view ? "page" : "false");
+  }
+  if (view === "plan") loadPlans();
+  if (view !== "day") return;
   const m = /^#day=(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
   openDay(m && !Number.isNaN(new Date(`${m[1]}T12:00:00`).getTime()) ? m[1] : today());
 }
@@ -708,20 +787,31 @@ function renderDay() {
   $("complete-btn").textContent = d.complete ? "Reopen day" : "Mark day complete";
   $("complete-btn").classList.toggle("primary", !d.complete && d.entries.length > 0);
 
+  const toEat = d.planned.filter((p) => p.available && !p.skipped);
+  $("planned-note").hidden = !toEat.length;
+  if (toEat.length) {
+    const n = d.planned_totals;
+    $("planned-note").replaceChildren("With the rest of your plan: ", el("b", {}, `${num(n.kcal, 0)} kcal`), ` · ${macros(n)}`);
+  }
+
   const canAdd = library.foods.length + library.meals.length > 0;
-  $("day-hint").hidden = canAdd;
-  $("day-hint").replaceChildren("To log something, first add it in ", el("a", { href: "#foods" }, "My foods"), ".");
+  $("day-hint").hidden = canAdd && !!d.plan;
+  $("day-hint").replaceChildren(...(!canAdd
+    ? ["To log something, first add it in ", el("a", { href: "#foods" }, "My foods"), "."]
+    : ["Set up a ", el("a", { href: "#plan" }, "Week plan"), " to have your usual meals waiting here, ready to confirm."]));
 
   $("slots").replaceChildren(...SLOTS.map(([key, label]) => {
     const entries = d.entries.filter((e) => e.slot === key);
+    const planned = d.planned.filter((p) => p.slot === key);
     const sub = sumOf(entries);
     const add = el("button", { type: "button", class: "btn", onclick: () => openEntry(null, key) }, "Add");
     add.disabled = !canAdd;
     return el("section", { class: "panel slot", "aria-label": label },
       el("div", { class: "panel-head" },
         el("h2", {}, label, entries.length ? el("span", { class: "sub-kcal" }, ` · ${num(sub.kcal, 0)} kcal`) : ""), add),
-      el("ul", { class: "rows" }, entries.length
-        ? entries.map((e) => row(e.name, [fmtTime(e.time), e.amount, e.brand].filter(Boolean).join(" · "), e, "", () => openEntry(e)))
+      el("ul", { class: "rows" }, entries.length + planned.length
+        ? [...entries.map((e) => row(e.name, [fmtTime(e.time), e.amount, e.brand].filter(Boolean).join(" · "), e, "", () => openEntry(e))),
+           ...planned.map(plannedRow)]
         : el("li", { class: "empty" }, "Nothing logged.")));
   }));
 
@@ -731,6 +821,24 @@ function renderDay() {
     el("span", {}, `${num(w.fl_oz)} oz`),
     el("button", { type: "button", class: "btn", "aria-label": `Remove ${num(w.fl_oz)} oz`,
                    onclick: (ev) => dayAction(ev.currentTarget, () => api("DELETE", `water/${w.id}`), "water-error") }, "×"))));
+}
+
+/** A planned item not eaten yet: "Ate it" logs it as planned (edit the entry after if it was different). */
+function plannedRow(p) {
+  const detail = p.available ? [fmtTime(p.time), p.amount, p.brand].filter(Boolean).join(" · ") : p.problem;
+  const button = (text, onclick, primary) => el("button", { type: "button", class: primary ? "btn primary" : "btn", onclick }, text);
+  const skip = (skipped) => (ev) => dayAction(ev.currentTarget, () => api("PUT", `days/${dayIso}/skips/${p.id}`, { skipped }), "day-error");
+  const ate = (ev) => dayAction(ev.currentTarget, () => api("PUT", `log/${newId()}`, {
+    day: dayIso, slot: p.slot, time: p.time, quantity: p.quantity, unit: p.unit, plan_item_id: p.id,
+    [p.meal_id ? "meal_id" : "food_id"]: p.meal_id || p.food_id }), "day-error");
+  return el("li", { class: p.skipped ? "planned skipped" : "planned" },
+    el("span", {}, el("span", { class: "name" }, p.name), el("br"),
+      el("span", { class: "detail" }, `${p.skipped ? "Skipped" : "Planned"} · ${detail}`)),
+    el("span", { class: "nutri" }, el("span", { class: "kcal" }, `${num(p.kcal, 0)} kcal`), el("br"),
+      el("span", { class: "macros" }, macros(p))),
+    el("span", { class: "planned-actions" },
+      p.skipped ? button("Undo skip", skip(false))
+        : [...(p.available ? [button("Ate it", ate, true)] : []), button("Skip", skip(true))]));
 }
 
 /** Run one quick day change (water, complete), keeping its button disabled until it's done, then reload the day. */
@@ -775,6 +883,7 @@ $("day-pick").addEventListener("change", () => goToDay($("day-pick").value));
 
 let entryId = null;
 let entryOrig = null;
+let planMode = false;
 let pick = null;
 let timeTouched = false;
 
@@ -838,7 +947,18 @@ function updatePreview() {
   $("e-preview").replaceChildren(el("div", {}, el("b", {}, `${pick.name}: ${num(n.kcal, 0)} kcal`), ` · ${macros(n)}`));
 }
 
+/** The entry dialog edits either a log entry (a date) or a planned item (a weekday). */
+function setDialogMode(plan) {
+  planMode = plan;
+  $("e-day-label").hidden = plan;
+  $("e-day").required = !plan;
+  $("e-weekday-label").hidden = !plan;
+  $("e-weekday").replaceChildren(...WEEKDAYS.map((name, i) => el("option", { value: String(i) }, name)));
+  $("e-slot").replaceChildren(...SLOTS.map(([key, name]) => el("option", { value: key }, name)));
+}
+
 function openEntry(entry, slot) {
+  setDialogMode(false);
   entryOrig = entry;
   entryId = entry ? entry.id : newId();
   pick = null;
@@ -846,7 +966,6 @@ function openEntry(entry, slot) {
   const label = (key) => SLOTS.find((s) => s[0] === key)[1];
   $("entry-title").textContent = entry ? "Edit entry" : `Add to ${label(slot).toLowerCase()}`;
   $("e-search").value = "";
-  $("e-slot").replaceChildren(...SLOTS.map(([key, name]) => el("option", { value: key }, name)));
   $("e-slot").value = entry ? entry.slot : slot;
   $("e-day").value = entry ? entry.day : dayIso;
   $("e-time").value = entry ? entry.time : defaultTime(slot, dayIso);
@@ -860,7 +979,30 @@ function openEntry(entry, slot) {
   $(entry ? "e-qty" : "e-search").focus();
 }
 
-const retime = () => { if (!timeTouched) $("e-time").value = defaultTime($("e-slot").value, $("e-day").value); };
+function openPlanItem(item, weekday) {
+  setDialogMode(true);
+  entryOrig = null;
+  entryId = item ? item.id : newId();
+  pick = null;
+  timeTouched = !!item;
+  $("entry-title").textContent = item ? "Edit planned item" : `Plan for ${WEEKDAYS[weekday]}`;
+  $("e-search").value = "";
+  $("e-weekday").value = String(item ? item.weekday : weekday);
+  $("e-slot").value = item ? item.slot : "breakfast";
+  $("e-time").value = item ? item.time : defaultTime("breakfast", null);
+  $("e-unit").replaceChildren();
+  $("e-qty").value = 1;
+  const source = item && item.available &&
+    sources().find((s) => (item.meal_id ? s.kind === "meal" && s.id === item.meal_id : s.kind === "food" && s.id === item.food_id));
+  if (source) choose(source, item.quantity, item.unit);
+  else { renderPickList(); updatePreview(); }
+  $("e-delete").hidden = !item;
+  showError("e-error", item && !source ? `${item.problem} Pick something else, or delete it.` : "");
+  $("entry-dialog").showModal();
+  $(source ? "e-qty" : "e-search").focus();
+}
+
+const retime = () => { if (!timeTouched) $("e-time").value = defaultTime($("e-slot").value, planMode ? null : $("e-day").value); };
 $("e-search").addEventListener("input", renderPickList);
 $("e-search").addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
@@ -883,15 +1025,155 @@ $("e-day").addEventListener("change", retime);
 
 wireDialog({
   dialog: $("entry-dialog"), form: $("entry-form"), error: "e-error", cancel: $("e-cancel"), remove: $("e-delete"),
-  after: loadDay,
+  after: () => (planMode ? loadPlans() : loadDay()),
   save: () => {
     if (!pick) throw new Error("Pick a food or meal from the list.");
-    const body = { day: $("e-day").value, slot: $("e-slot").value, time: $("e-time").value,
-                   quantity: readNumber($("e-qty")), unit: $("e-unit").value };
-    body[pick.isMeal ? "meal_id" : "food_id"] = pick.id;
-    return api("PUT", `log/${entryId}`, body);
+    const body = { slot: $("e-slot").value, time: $("e-time").value, quantity: readNumber($("e-qty")), unit: $("e-unit").value,
+                   food_id: pick.isMeal ? null : pick.id, meal_id: pick.isMeal ? pick.id : null };
+    if (!planMode) return api("PUT", `log/${entryId}`, { ...body, day: $("e-day").value });
+    const plan = currentPlan();
+    const item = { ...body, id: entryId, weekday: Number($("e-weekday").value) };
+    const items = plan.items.some((i) => i.id === entryId)
+      ? plan.items.map((i) => (i.id === entryId ? item : i)) : [...plan.items, item];
+    return savePlan(plan, items);
   },
-  destroy: () => api("DELETE", `log/${entryId}`),
+  destroy: () => (planMode
+    ? savePlan(currentPlan(), currentPlan().items.filter((i) => i.id !== entryId))
+    : api("DELETE", `log/${entryId}`)),
+});
+
+// ---------- Week plan ----------
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const fmtDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+let plans = [];
+let planId = null;
+let plansTurn = 0;
+
+const currentPlan = () => plans.find((p) => p.id === planId);
+const planInUse = () => plans.filter((p) => p.starts_on <= today()).pop();  // plans come sorted by start date
+const versionLabel = (p) => `From ${fmtDay(p.starts_on)}${p.name ? ` · ${p.name}` : ""}`;
+const itemInput = (i) => ({ id: i.id, weekday: i.weekday, slot: i.slot, time: i.time, quantity: i.quantity, unit: i.unit,
+                            food_id: i.food_id, meal_id: i.meal_id });
+const savePlan = (plan, items, changes = {}) => api("PUT", `plans/${plan.id}`,
+  { starts_on: plan.starts_on, name: plan.name, items: items.map(itemInput), ...changes });
+
+async function loadPlans() {
+  const turn = ++plansTurn;
+  try {
+    const data = await getJSON("/api/food/plans");
+    if (turn !== plansTurn) return;
+    plans = data.plans;
+    if (!currentPlan()) planId = (planInUse() || plans[0] || {}).id || null;
+    renderPlan();
+  } catch (err) {
+    if (turn === plansTurn) $("plan-sub").textContent = `Couldn't load the plan: ${err.message}`;
+  }
+}
+
+function renderPlan() {
+  const plan = currentPlan();
+  const canAdd = library.foods.length + library.meals.length > 0;
+  $("plan-controls").hidden = !plan;
+  $("plan-empty").hidden = !!plan;
+  $("plan-hint").hidden = canAdd;
+  $("plan-hint").replaceChildren("To plan something, first add it in ", el("a", { href: "#foods" }, "My foods"), ".");
+  if (!plan) {
+    $("plan-sub").textContent = "No week plan yet.";
+    $("plan-days").replaceChildren();
+    return;
+  }
+  const inUse = planInUse();
+  $("plan-version").replaceChildren(...plans.map((p) => el("option", { value: p.id }, versionLabel(p))));
+  $("plan-version").value = plan.id;
+  $("plan-sub").textContent = plan === inUse ? "This version is in use now."
+    : plan.starts_on > today() ? `This version starts ${fmtDay(plan.starts_on)}.` : "A later version has replaced this one.";
+
+  const slotLabel = (key) => SLOTS.find((s) => s[0] === key)[1];
+  $("plan-days").replaceChildren(...WEEKDAYS.map((name, wd) => {
+    const items = plan.items.filter((i) => i.weekday === wd);
+    const total = sumOf(items);
+    const add = el("button", { type: "button", class: "btn", onclick: () => openPlanItem(null, wd) }, "Add");
+    add.disabled = !canAdd;
+    const copy = el("button", { type: "button", class: "btn", onclick: () => openCopy(wd) }, "Copy to…");
+    copy.disabled = !items.length;
+    return el("section", { class: "panel slot", "aria-label": name },
+      el("div", { class: "panel-head" },
+        el("h2", {}, name, items.length ? el("span", { class: "sub-kcal" }, ` · ${num(total.kcal, 0)} kcal`) : ""),
+        el("span", { class: "plan-controls" }, copy, add)),
+      items.length ? el("p", { class: "day-macros" }, macros(total)) : "",
+      el("ul", { class: "rows" }, items.length
+        ? items.map((i) => row(i.name, i.available ? [slotLabel(i.slot), fmtTime(i.time), i.amount].join(" · ") : i.problem,
+                               i, "", () => openPlanItem(i)))
+        : el("li", { class: "empty" }, "Nothing planned.")));
+  }));
+}
+
+$("plan-version").addEventListener("change", () => { planId = $("plan-version").value; renderPlan(); });
+
+// New or edited version: its start date and name. A new one can start as a copy of the selected one.
+let versionNew = false;
+
+function openVersion(isNew) {
+  versionNew = isNew;
+  const plan = currentPlan();
+  $("version-title").textContent = isNew ? (plan ? "New version" : "Create week plan") : "Edit version";
+  $("v-start").value = isNew ? today() : plan.starts_on;
+  $("v-name").value = isNew ? "" : plan.name || "";
+  $("v-copy-label").hidden = !isNew || !plan;
+  $("v-copy").checked = true;
+  $("v-delete").hidden = isNew;
+  showError("v-error", "");
+  $("version-dialog").showModal();
+  $("v-start").focus();
+}
+
+$("plan-new").addEventListener("click", () => openVersion(true));
+$("plan-create").addEventListener("click", () => openVersion(true));
+$("plan-edit").addEventListener("click", () => openVersion(false));
+
+wireDialog({
+  dialog: $("version-dialog"), form: $("version-form"), error: "v-error", cancel: $("v-cancel"), remove: $("v-delete"),
+  after: loadPlans,
+  save: async () => {
+    const changes = { starts_on: $("v-start").value, name: $("v-name").value.trim() || null };
+    const plan = currentPlan();
+    if (!versionNew) return savePlan(plan, plan.items, changes);
+    const id = newId();
+    const items = plan && $("v-copy").checked ? plan.items.map((i) => ({ ...i, id: newId() })) : [];
+    await savePlan({ id }, items, changes);
+    planId = id;
+  },
+  destroy: async () => {
+    await api("DELETE", `plans/${planId}`);
+    planId = null;
+  },
+});
+
+// Copy one weekday's items onto other weekdays, replacing what's there.
+let copyFrom = null;
+
+function openCopy(weekday) {
+  copyFrom = weekday;
+  $("copy-title").textContent = `Copy ${WEEKDAYS[weekday]} to…`;
+  $("copy-days").replaceChildren(...WEEKDAYS.map((name, i) => (i === weekday ? "" :
+    el("label", { class: "check" }, el("input", { type: "checkbox", value: String(i) }), name))));
+  showError("c-error", "");
+  $("copy-dialog").showModal();
+}
+
+wireDialog({
+  dialog: $("copy-dialog"), form: $("copy-form"), error: "c-error", cancel: $("c-cancel"), remove: $("c-delete"),
+  after: loadPlans,
+  save: () => {
+    const targets = [...$("copy-days").querySelectorAll("input:checked")].map((c) => Number(c.value));
+    if (!targets.length) throw new Error("Pick at least one day.");
+    const plan = currentPlan();
+    const source = plan.items.filter((i) => i.weekday === copyFrom);
+    const kept = plan.items.filter((i) => !targets.includes(i.weekday));
+    return savePlan(plan, [...kept, ...targets.flatMap((wd) => source.map((i) => ({ ...i, id: newId(), weekday: wd })))]);
+  },
+  destroy: () => {},
 });
 
 window.addEventListener("hashchange", showView);
