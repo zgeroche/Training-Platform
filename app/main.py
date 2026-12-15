@@ -29,6 +29,7 @@ from app.food_log import router as food_log_router
 from app.food_plan import router as food_plan_router
 from app.food_target import router as food_target_router
 from app.phone_food import make_router as make_phone_food_router
+from app.run_fuel import run_fuel
 from app.food_lookup import router as food_lookup_router
 from app.matching import RUN_SPORTS, rebuild_matches
 from app.models import (
@@ -413,6 +414,7 @@ def get_run(run_id: str, route: bool = True) -> dict:
         ]
         run_obj = row[0]
         data["day"] = day_for_moment(s, run_obj.start)  # that morning's recovery, last night's sleep, etc.
+        data["fuel"] = run_fuel(s, run_obj)  # the day before's food, and what was eaten before the run
         if route:
             data["route"] = [
                 [p.latitude, p.longitude, p.altitude_m, p.elapsed_ms, p.split_index]

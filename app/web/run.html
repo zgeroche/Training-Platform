@@ -62,6 +62,10 @@
   .acts { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; font-size: 14px; }
   .acts li { display: flex; justify-content: space-between; gap: 10px; }
   .acts .when { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fuel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .fuel-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) { #fuel .acts li { display: grid; gap: 0; } #fuel .acts .when { white-space: normal; } }
+  .fuel-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   :root { --elev: rgba(93, 107, 122, .16); }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --elev: rgba(147, 162, 178, .16); } }
   :root[data-theme="dark"] { --elev: rgba(147, 162, 178, .16); }
@@ -80,6 +84,11 @@
   <section class="panel">
     <h2 id="day-title">That day</h2>
     <div class="day-grid" id="day"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Fuel</h2>
+    <div class="day-grid fuel-grid" id="fuel"></div>
   </section>
 
   <div class="layout">
@@ -432,6 +441,50 @@ function renderDay(run) {
   box.append(sleepCol, recCol, actCol);  // night before -> that morning's recovery -> activities
 }
 
+// ---------- Fuel: the day before's food, and what was eaten before the run ----------
+
+const kcalText = (v) => `${Math.round(v).toLocaleString()} kcal`;
+const hhmm = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+const shortDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+
+function renderFuel(run) {
+  const f = run.fuel;
+  const box = document.getElementById("fuel");
+  if (!f) return;
+
+  const b = f.day_before;
+  const beforeCol = el("div", {}, el("h3", {}, `Day before · ${shortDay(b.day)}`));
+  if (!b.logged) {
+    beforeCol.append(el("p", { class: "muted" }, "Nothing logged. ", el("a", { href: `/food#day=${b.day}` }, "Log it"), "."));
+  } else {
+    const t = b.totals;
+    const rows = [["Eaten", kcalText(t.kcal) + (b.target ? ` of ${Math.round(b.target.kcal).toLocaleString()}` : "")],
+                  ["Macros", `P ${Math.round(t.protein_g)} · C ${Math.round(t.carbs_g)} · F ${Math.round(t.fat_g)} g`]];
+    if (b.burn) rows.push(["WHOOP burn", kcalText(b.burn.kcal) + (b.burn.partial ? " so far" : "")]);
+    if (b.balance != null) rows.push(["Balance", `${b.balance > 0 ? "+" : ""}${kcalText(b.balance)}`]);
+    beforeCol.append(kv(rows));
+    if (!b.complete) beforeCol.append(el("p", { class: "fuel-note" }, "Not marked complete, so food may be missing. ",
+      el("a", { href: `/food#day=${b.day}` }, "Open the day"), "."));
+  }
+
+  const r = f.before_run;
+  const runCol = el("div", {}, el("h3", {}, `Before the run · ${hhmm(f.run_time)}`));
+  if (!r.items.length) {
+    runCol.append(el("p", { class: "muted" }, r.logged_that_day ? "Nothing logged before the run."
+      : ["Nothing logged that day. ", el("a", { href: `/food#day=${f.run_day}` }, "Log it"), "."]));
+  } else {
+    runCol.append(
+      el("ul", { class: "acts" }, r.items.map((i) => el("li", {}, el("span", {}, i.name),
+        el("span", { class: "when" }, `${hhmm(i.time)} · ${i.amount} · ${Math.round(i.kcal)} kcal`)))),
+      kv([["Eaten", kcalText(r.totals.kcal)], ["Carbs", `${Math.round(r.totals.carbs_g)} g`],
+          ["Last ate", r.minutes_since_last >= 60
+            ? `${Math.floor(r.minutes_since_last / 60)} h ${r.minutes_since_last % 60} min before the run`
+            : `${r.minutes_since_last} min before the run`]]),
+      el("p", { class: "fuel-note" }, "Food times are the approximate times picked when logging."));
+  }
+  box.append(beforeCol, runCol);
+}
+
 let mapMarker = null;
 function moveMapMarker(dist) {
   if (!leafletMap || !paceData || !paceData.route.length) return;
@@ -589,6 +642,7 @@ function renderWhoop(run) {
     renderSplits(run);
     renderWhoop(run);
     renderDay(run);
+    renderFuel(run);
     paceData = prepareChartData(run, samples);
     renderPaceChart(run);
     let resizeTimer;
