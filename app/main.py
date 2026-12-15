@@ -27,6 +27,7 @@ from app.days import cycle_on, day_context, day_for_moment
 from app.food import router as food_router
 from app.food_log import router as food_log_router
 from app.food_plan import router as food_plan_router
+from app.phone_food import make_router as make_phone_food_router
 from app.food_lookup import router as food_lookup_router
 from app.matching import RUN_SPORTS, rebuild_matches
 from app.models import (
@@ -79,10 +80,10 @@ app.include_router(food_log_router)
 app.include_router(food_plan_router)
 app.include_router(food_lookup_router)
 
-# The server listens on the home network so the phone can upload runs. Other devices on the
-# network may only reach the (key-protected) upload API; pages, run data and WHOOP controls
-# stay limited to this PC.
-LAN_ALLOWED_PREFIXES = ("/api/samsung/",)
+# The server listens on the home network for the phone app: run uploads and food log sync.
+# Other devices on the network may only reach those (key-protected) APIs; pages, run data and
+# WHOOP controls stay limited to this PC.
+LAN_ALLOWED_PREFIXES = ("/api/samsung/", "/api/phone/")
 
 
 def _is_this_pc(host: str | None) -> bool:
@@ -581,6 +582,9 @@ def upload_runs(runs: list[RunUpload]) -> dict:
         s.commit()
         matched = rebuild_matches(s).matched
     return {"results": results, "runs_matched_to_whoop": matched}
+
+
+app.include_router(make_phone_food_router(require_ingest_key))
 
 
 @app.get("/api/samsung/latest", dependencies=[Depends(require_ingest_key)])
