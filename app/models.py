@@ -412,3 +412,16 @@ class FoodPlanSkip(Base):
     plan_item_id: Mapped[str] = mapped_column(String, primary_key=True)
     skipped: Mapped[bool] = mapped_column(Boolean)
     updated_at: Mapped[datetime]
+
+
+class FoodTarget(Base):
+    """A daily calorie target, used from `starts_on` until the next version starts."""
+
+    __tablename__ = "food_target"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # UUID, may be created by the client
+    starts_on: Mapped[date] = mapped_column(Date, index=True)
+    kcal: Mapped[float]
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime] = mapped_column(index=True)
+    deleted_at: Mapped[datetime | None]

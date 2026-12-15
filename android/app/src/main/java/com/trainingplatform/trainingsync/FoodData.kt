@@ -84,14 +84,20 @@ data class Entry(
         }
 }
 
+/** A daily calorie target, used from startsOn until the next one starts. */
+data class Target(val startsOn: String, val kcal: Double)
+
+/** WHOOP's burn for a day; partial while that WHOOP day is still going. */
+data class Burn(val kcal: Double, val partial: Boolean)
+
 data class Water(val id: String, val day: String, val flOz: Double, val createdAt: Long, val updatedAt: Long, val deletedAt: Long? = null)
 data class Skip(val planItemId: String, val skipped: Boolean, val updatedAt: Long)
 data class DayData(
     val day: String, val complete: Boolean, val completeUpdatedAt: Long?,
-    val entries: List<Entry>, val water: List<Water>, val skips: List<Skip>,
+    val entries: List<Entry>, val water: List<Water>, val skips: List<Skip>, val burn: Burn? = null,
 ) {
     companion object {
-        fun empty(day: String) = DayData(day, false, null, emptyList(), emptyList(), emptyList())
+        fun empty(day: String) = DayData(day, false, null, emptyList(), emptyList(), emptyList(), null)
     }
 }
 
@@ -119,6 +125,7 @@ data class Outbox(
 data class FoodState(
     val library: Library = Library(emptyList(), emptyList()),
     val plans: List<Plan> = emptyList(),
+    val targets: List<Target> = emptyList(),
     val days: Map<String, DayData> = emptyMap(),
     val outbox: Outbox = Outbox(),
     val lastSyncAt: Long? = null,
@@ -126,6 +133,9 @@ data class FoodState(
     val syncing: Boolean = false,
 ) {
     fun day(d: String) = days[d] ?: DayData.empty(d)
+
+    /** The calorie target in use on a day: the latest one starting on or before it. */
+    fun targetFor(d: String): Target? = targets.filter { it.startsOn <= d }.maxByOrNull { it.startsOn }
 
     /** The plan version in use on a day: the latest one starting on or before it. */
     fun planFor(d: String): Plan? = plans.filter { it.startsOn <= d }.maxByOrNull { it.startsOn }
@@ -147,7 +157,8 @@ private data class SyncRequest(
 
 private data class Rejected(val kind: String, val id: String?, val reason: String)
 private data class SyncResponse(
-    val serverTime: Long, val rejected: List<Rejected>, val library: Library, val plans: List<Plan>, val days: List<DayData>,
+    val serverTime: Long, val rejected: List<Rejected>, val library: Library, val plans: List<Plan>,
+    val targets: List<Target>?, val days: List<DayData>,
 )
 
 fun Double.fmt(digits: Int = 1): String {
@@ -300,7 +311,8 @@ object FoodRepo {
             update { cur ->
                 val left = cur.outbox.minus(sent)
                 val fresh = resp.days.associateBy { it.day }.applyAll(left).filterKeys { it >= first }
-                cur.copy(library = resp.library, plans = resp.plans, days = fresh, outbox = left, lastSyncAt = now())
+                cur.copy(library = resp.library, plans = resp.plans, targets = resp.targets ?: emptyList(), days = fresh,
+                    outbox = left, lastSyncAt = now())
             }
             if (resp.rejected.isEmpty()) "Synced with the PC."
             else "Synced, but the PC refused ${resp.rejected.size} change(s): " + resp.rejected.joinToString("; ") { it.reason }

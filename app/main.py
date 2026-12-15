@@ -27,6 +27,7 @@ from app.days import cycle_on, day_context, day_for_moment
 from app.food import router as food_router
 from app.food_log import router as food_log_router
 from app.food_plan import router as food_plan_router
+from app.food_target import router as food_target_router
 from app.phone_food import make_router as make_phone_food_router
 from app.food_lookup import router as food_lookup_router
 from app.matching import RUN_SPORTS, rebuild_matches
@@ -78,6 +79,7 @@ app = FastAPI(title="Training Platform", lifespan=lifespan)
 app.include_router(food_router)
 app.include_router(food_log_router)
 app.include_router(food_plan_router)
+app.include_router(food_target_router)
 app.include_router(food_lookup_router)
 
 # The server listens on the home network for the phone app: run uploads and food log sync.

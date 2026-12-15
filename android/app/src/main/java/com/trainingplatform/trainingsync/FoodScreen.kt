@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -111,7 +112,7 @@ fun FoodScreen(state: FoodState, onChanged: () -> Unit, onSyncNow: () -> Unit, m
                 OutlinedButton(onClick = { dayStr = day.plusDays(1).toString() }, enabled = day < today) { Text("›") }
             }
         }
-        item { TotalsCard(data, planned, onToggleComplete = { change { FoodRepo.setComplete(iso, !data.complete) } }) }
+        item { TotalsCard(data, planned, state.targetFor(iso), onToggleComplete = { change { FoodRepo.setComplete(iso, !data.complete) } }) }
         if (!canAdd) item { Muted("Your foods haven't reached the phone yet. Sync with the PC while on home Wi-Fi.", MaterialTheme.typography.bodyMedium) }
         SLOTS.forEach { (slot, label) ->
             item(key = slot) {
@@ -138,7 +139,7 @@ fun FoodScreen(state: FoodState, onChanged: () -> Unit, onSyncNow: () -> Unit, m
 }
 
 @Composable
-private fun TotalsCard(data: DayData, planned: List<Pair<PlanItem, Boolean>>, onToggleComplete: () -> Unit) {
+private fun TotalsCard(data: DayData, planned: List<Pair<PlanItem, Boolean>>, target: Target?, onToggleComplete: () -> Unit) {
     val total = data.entries.fold(Nutrition.ZERO) { t, e -> t + e.nutrition }
     val water = data.water.sumOf { it.flOz }
     val toEat = planned.filter { (p, skipped) -> p.available && !skipped }
@@ -151,6 +152,22 @@ private fun TotalsCard(data: DayData, planned: List<Pair<PlanItem, Boolean>>, on
                 Text("${water.fmt()} oz water", style = MaterialTheme.typography.titleMedium)
             }
             Text(macros(total), style = MaterialTheme.typography.bodyLarge)
+            if (target != null) {
+                val left = target.kcal - total.kcal
+                Text("of ${target.kcal.fmt(0)} kcal · " + if (left >= 0) "${left.fmt(0)} left" else "${(-left).fmt(0)} over",
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                LinearProgressIndicator(progress = { (total.kcal / target.kcal).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            } else {
+                Muted("No daily target yet. Set one on the PC (Week plan tab).")
+            }
+            data.burn?.let { b ->
+                // Balance only for a complete day whose WHOOP day has ended, like the PC.
+                val balance = if (data.complete && !b.partial) (total.kcal - b.kcal).let { " · balance ${if (it > 0) "+" else ""}${it.fmt(0)} kcal" } else ""
+                Muted("WHOOP burn ${b.kcal.fmt(0)} kcal${if (b.partial) " so far" else ""}$balance")
+            }
             if (toEat.isNotEmpty()) {
                 val projected = toEat.fold(total) { t, (p, _) -> t + p.nutrition }
                 Muted("With the rest of your plan: ${projected.kcal.fmt(0)} kcal · ${macros(projected)}")

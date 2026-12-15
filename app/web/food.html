@@ -126,6 +126,12 @@
   label.check { display: flex; gap: 8px; align-items: center; color: var(--fg); font-size: 15px; }
   label.check input { width: auto; min-height: 0; }
   .days-check { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  /* daily target */
+  .target-row { display: grid; gap: 6px; margin-top: 14px; font-variant-numeric: tabular-nums; }
+  .target-row .muted { font-size: 14px; }
+  .meter { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+  .meter > span { display: block; height: 100%; background: var(--accent); }
+  .meter.over > span { background: var(--warn); }
 </style>
 </head>
 <body>
@@ -152,6 +158,7 @@
 
     <section class="panel" aria-label="Day totals">
       <div class="stats" id="day-stats"></div>
+      <div class="target-row" id="target-row"></div>
       <p class="planned-note" id="planned-note" hidden></p>
       <div class="complete-row">
         <p id="complete-note" role="status"></p>
@@ -197,6 +204,11 @@
     <section class="panel" id="plan-empty" hidden>
       <p>No week plan yet. Create one, then add what you usually eat on each day.</p>
       <button type="button" class="btn primary" id="plan-create">Create week plan</button>
+    </section>
+    <section class="panel" aria-labelledby="target-h">
+      <div class="panel-head"><h2 id="target-h">Daily calorie target</h2>
+        <button type="button" class="btn" id="target-add">Add target</button></div>
+      <ul class="rows" id="target-list"></ul>
     </section>
     <p class="form-error" id="plan-error" role="alert" hidden></p>
     <div class="slots" id="plan-days"></div>
@@ -327,6 +339,24 @@
     <div class="actions">
       <button type="button" class="btn danger" id="v-delete">Delete</button>
       <button type="button" class="btn" id="v-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="target-dialog" aria-labelledby="target-title">
+  <form id="target-form">
+    <h2 id="target-title">Daily calorie target</h2>
+    <p class="hint" id="t-hint"></p>
+    <div class="two">
+      <label>Starts on <input id="t-start" type="date" required min="2000-01-01" max="2100-01-01"></label>
+      <label>Calories per day <input id="t-kcal" type="number" inputmode="decimal" min="500" max="10000" step="any" required></label>
+    </div>
+    <p class="hint">Each day is judged by the latest target that has started by then, so earlier days keep theirs.</p>
+    <p class="form-error" id="t-error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="t-delete">Delete</button>
+      <button type="button" class="btn" id="t-cancel">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>
@@ -741,7 +771,7 @@ function showView() {
     $(`view-${v}`).hidden = v !== view;
     $(`tab-${v}`).setAttribute("aria-current", v === view ? "page" : "false");
   }
-  if (view === "plan") loadPlans();
+  if (view === "plan") { loadPlans(); loadTargets(); }
   if (view !== "day") return;
   const m = /^#day=(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
   openDay(m && !Number.isNaN(new Date(`${m[1]}T12:00:00`).getTime()) ? m[1] : today());
@@ -786,6 +816,23 @@ function renderDay() {
     : "Not marked complete yet, so this day won't count in balances or trends. Mark it once everything is logged.");
   $("complete-btn").textContent = d.complete ? "Reopen day" : "Mark day complete";
   $("complete-btn").classList.toggle("primary", !d.complete && d.entries.length > 0);
+
+  const targetParts = [];
+  if (d.target) {
+    const left = d.target.kcal - t.kcal;
+    const pct = Math.min(100, (t.kcal / d.target.kcal) * 100);
+    targetParts.push(el("div", {}, el("b", {}, `${num(t.kcal, 0)} of ${num(d.target.kcal, 0)} kcal`),
+      left >= 0 ? ` · ${num(left, 0)} left` : ` · ${num(-left, 0)} over`));
+    targetParts.push(el("div", { class: left < 0 ? "meter over" : "meter", role: "img",
+      "aria-label": `${Math.round((t.kcal / d.target.kcal) * 100)}% of the target eaten` }, el("span", { style: `width: ${pct}%` })));
+  } else {
+    targetParts.push(el("span", { class: "muted" }, "No daily target yet. ", el("a", { href: "#plan" }, "Set one"), "."));
+  }
+  if (d.burn) {
+    const balance = d.balance == null ? "" : ` · balance ${d.balance > 0 ? "+" : ""}${num(d.balance, 0)} kcal`;
+    targetParts.push(el("span", { class: "muted" }, `WHOOP burn ${num(d.burn.kcal, 0)} kcal${d.burn.partial ? " so far" : ""}${balance}`));
+  }
+  $("target-row").replaceChildren(...targetParts);
 
   const toEat = d.planned.filter((p) => p.available && !p.skipped);
   $("planned-note").hidden = !toEat.length;
@@ -1148,6 +1195,60 @@ wireDialog({
     await api("DELETE", `plans/${planId}`);
     planId = null;
   },
+});
+
+// ---------- daily calorie target ----------
+
+let targets = [];
+let averageBurn = null;
+let targetId = null;
+let targetsTurn = 0;
+
+async function loadTargets() {
+  const turn = ++targetsTurn;
+  try {
+    const data = await getJSON("/api/food/targets");
+    if (turn !== targetsTurn) return;
+    targets = data.targets;
+    averageBurn = data.average_burn;
+    renderTargets();
+  } catch (err) {
+    if (turn === targetsTurn) $("target-list").replaceChildren(el("li", { class: "empty" }, `Couldn't load targets: ${err.message}`));
+  }
+}
+
+function renderTargets() {
+  const inUse = targets.filter((x) => x.starts_on <= today()).pop();
+  $("target-list").replaceChildren(...(targets.length ? targets.map((x) => el("li", {},
+    el("button", { type: "button", class: "row", onclick: () => openTarget(x) },
+      el("span", {}, el("span", { class: "name" }, `${num(x.kcal, 0)} kcal a day`), el("br"),
+        el("span", { class: "detail" }, `From ${fmtDay(x.starts_on)} · ${x === inUse ? "in use now"
+          : x.starts_on > today() ? "starts later" : "replaced by a later target"}`)))))
+    : [el("li", { class: "empty" }, "No target yet. Add one to see how each day compares.")]));
+}
+
+function openTarget(target) {
+  targetId = target ? target.id : newId();
+  $("target-title").textContent = target ? "Edit target" : "Add target";
+  $("t-start").value = target ? target.starts_on : today();
+  $("t-kcal").value = target ? target.kcal : (averageBurn ? averageBurn.kcal : "");
+  $("t-hint").textContent = averageBurn
+    ? `Your WHOOP burn averaged ${num(averageBurn.kcal, 0)} kcal a day over the last ${averageBurn.days} finished days `
+      + `(${num(averageBurn.min, 0)} to ${num(averageBurn.max, 0)}). It already includes your runs.`
+    : "No recent WHOOP burn to compare with.";
+  $("t-delete").hidden = !target;
+  showError("t-error", "");
+  $("target-dialog").showModal();
+  $("t-kcal").focus();
+}
+
+$("target-add").addEventListener("click", () => openTarget(null));
+
+wireDialog({
+  dialog: $("target-dialog"), form: $("target-form"), error: "t-error", cancel: $("t-cancel"), remove: $("t-delete"),
+  after: loadTargets,
+  save: () => api("PUT", `targets/${targetId}`, { starts_on: $("t-start").value, kcal: readNumber($("t-kcal")) }),
+  destroy: () => api("DELETE", `targets/${targetId}`),
 });
 
 // Copy one weekday's items onto other weekdays, replacing what's there.

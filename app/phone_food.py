@@ -6,7 +6,8 @@ One call does a whole sync, POST /api/phone/food/sync (with the upload key):
 2. The server keeps whichever version of each record is newer (by updated_at), except that a
    delete is final: a stale edit can't bring back something deleted on either device.
 3. The server answers with a complete fresh copy of what the phone needs: the food library, the
-   week plan versions, and the last 8 days (today and the 7 before it, by the phone's calendar).
+   week plan versions, the calorie target versions, and the last 8 days (today and the 7 before
+   it, by the phone's calendar), each with WHOOP's burn for it.
    The phone replaces its copy with this, so nothing can drift.
 
 Log entries from the phone arrive with their nutrition already copied in (the phone did that
@@ -29,6 +30,7 @@ from app.db import SessionLocal, utcnow
 from app.food import NUTRIENTS, Amount, Name, OptionalText, Quantity, get_library
 from app.food_log import SLOTS, Day, Time, _amount
 from app.food_plan import list_plans
+from app.food_target import burns_between, live_targets
 from app.models import FoodDay, FoodLogEntry, FoodPlanSkip, WaterLogEntry
 
 WINDOW_DAYS = 7  # the phone keeps today and this many days before it
@@ -198,6 +200,7 @@ def _days_out(s: Session, first: date, last: date) -> list[dict]:
         .order_by(WaterLogEntry.created_at)).all()
     status = {d.day: d for d in s.scalars(select(FoodDay).where(FoodDay.day.between(first, last)))}
     skips = s.scalars(select(FoodPlanSkip).where(FoodPlanSkip.day.between(first, last))).all()
+    burns = burns_between(s, first, last)
     out = []
     for i in range((last - first).days + 1):
         day = first + timedelta(days=i)
@@ -210,6 +213,7 @@ def _days_out(s: Session, first: date, last: date) -> list[dict]:
             "water": [_water_out(w) for w in water if w.day == day],
             "skips": [{"plan_item_id": k.plan_item_id, "skipped": k.skipped, "updated_at": _to_ms(k.updated_at)}
                       for k in skips if k.day == day],
+            "burn": burns.get(day),  # WHOOP's burn {"kcal", "partial"}, or None
         })
     return out
 
@@ -237,11 +241,13 @@ def make_router(require_key) -> APIRouter:
             s.commit()
             first = body.today - timedelta(days=WINDOW_DAYS)
             days = _days_out(s, first, body.today)
+            targets = [{"starts_on": t.starts_on.isoformat(), "kcal": t.kcal} for t in live_targets(s)]
         return {
             "server_time": _to_ms(now),
             "rejected": rejected,
             "library": get_library(),
             "plans": list_plans()["plans"],
+            "targets": targets,
             "days": days,
         }
 

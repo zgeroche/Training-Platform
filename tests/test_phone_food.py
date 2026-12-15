@@ -48,11 +48,11 @@ def test_an_empty_sync_returns_the_library_plans_and_the_last_eight_days():
     assert local.put(f"/api/food/plans/{pid}", json={"starts_on": "2026-12-01", "items": [
         {"id": str(uuid4()), "weekday": 1, "slot": "snack", "time": "15:00", "food_id": fid, "quantity": 1}]}).status_code == 200
     got = _sync()
-    assert got["rejected"] == [] and abs(got["server_time"] - ms()) < 60_000
+    assert got["rejected"] == [] and abs(got["server_time"] - ms()) < 60_000 and got["targets"] == []
     assert [f["name"] for f in got["library"]["foods"]] == ["Protein shake"]
     assert got["plans"][0]["id"] == pid and got["plans"][0]["items"][0]["kcal"] == 160
     assert [d["day"] for d in got["days"]] == [f"2026-12-{n:02d}" for n in range(8, 16)]
-    assert _day(got) == {"day": TODAY, "complete": False, "complete_updated_at": None, "entries": [], "water": [], "skips": []}
+    assert _day(got) == {"day": TODAY, "complete": False, "complete_updated_at": None, "entries": [], "water": [], "skips": [], "burn": None}
 
 
 def test_entries_from_the_phone_are_stored_as_sent_and_show_on_the_pc():

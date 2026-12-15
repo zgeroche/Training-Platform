@@ -150,6 +150,7 @@ def water_dict(w: WaterLogEntry) -> dict:
 
 def day_dict(s: Session, day: date) -> dict:
     from app.food_plan import planned_for_day  # imports this module
+    from app.food_target import target_and_burn
 
     entries = s.scalars(
         select(FoodLogEntry).where(FoodLogEntry.day == day, FoodLogEntry.deleted_at.is_(None))
@@ -160,14 +161,17 @@ def day_dict(s: Session, day: date) -> dict:
         .order_by(WaterLogEntry.created_at)
     ).all()
     status = s.get(FoodDay, day)
+    complete = bool(status and status.complete)
+    totals = add_up([{n: getattr(e, n) for n in NUTRIENTS} for e in entries])  # add first, round last
     return {
         "day": day.isoformat(),
-        "complete": bool(status and status.complete),
+        "complete": complete,
         "entries": [entry_dict(e) for e in entries],
         "water": [water_dict(w) for w in water],
-        "totals": _rounded(add_up([{n: getattr(e, n) for n in NUTRIENTS} for e in entries])),  # add first, round last
+        "totals": _rounded(totals),
         "water_fl_oz": round(sum(w.fl_oz for w in water), 1),
         **planned_for_day(s, day, entries),
+        **target_and_burn(s, day, totals["kcal"], complete),
     }
 
 
