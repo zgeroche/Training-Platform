@@ -15,11 +15,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,7 +44,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Step 4: read recent runs from Samsung Health and show what we got. Nothing is uploaded yet. */
+/** Two tabs: Food (today's food log, works offline) and Runs (send Samsung Health runs to the PC). */
 class MainActivity : ComponentActivity() {
 
     private val store: HealthDataStore by lazy { HealthDataService.getStore(applicationContext) }
@@ -54,17 +59,40 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FoodRepo.init(applicationContext)
         SyncWorker.schedule(applicationContext)  // background check every ~15 min on Wi-Fi
         enableEdgeToEdge()
         setContent {
             TrainingSyncTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-                    RunListScreen(status, runs, busy, onRead = ::readRuns, onSync = ::syncRuns,
-                        modifier = Modifier.padding(padding))
+                var tab by rememberSaveable { mutableIntStateOf(0) }
+                val food by FoodRepo.state.collectAsState()
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    bottomBar = {
+                        NavigationBar {
+                            NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Text("🍽") }, label = { Text("Food") })
+                            NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Text("🏃") }, label = { Text("Runs") })
+                        }
+                    },
+                ) { padding ->
+                    if (tab == 0) {
+                        FoodScreen(food, onChanged = ::syncFood, onSyncNow = ::syncFood, modifier = Modifier.padding(padding))
+                    } else {
+                        RunListScreen(status, runs, busy, onRead = ::readRuns, onSync = ::syncRuns,
+                            modifier = Modifier.padding(padding))
+                    }
                 }
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        syncFood()  // send anything logged offline and pick up changes made on the PC
+    }
+
+    /** Sync the food log now if the PC is reachable; changes stay saved on the phone if it isn't. */
+    private fun syncFood() = FoodRepo.requestSync(lifecycleScope)
 
     /** Make sure we may read exercise data; returns the granted set, or null (with status set) if not. */
     private suspend fun ensurePermissions(): Set<Permission>? {

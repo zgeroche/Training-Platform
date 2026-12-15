@@ -114,6 +114,9 @@ class ServerClient(private val baseUrl: String = BuildConfig.SERVER_URL, private
         }
     }
 
+    /** One food sync: send the phone's changes, get back the fresh copy (JSON in and out; see FoodData.kt). */
+    suspend fun foodSync(json: String): String = request("POST", "/api/phone/food/sync", json)
+
     private suspend fun request(method: String, path: String, json: String?): String = withContext(Dispatchers.IO) {
         val conn = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method

@@ -17,7 +17,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Background check, about every 15 minutes (Android's minimum) and only on Wi-Fi: read Samsung
+ * Background check, about every 15 minutes (Android's minimum) and only on Wi-Fi: sync the food
+ * log (send what was logged offline, refresh the phone's copy), then read Samsung
  * Health on the phone, ask the PC for its newest run, and upload anything newer. Most runs of
  * this find nothing new and cost one tiny request.
  *
@@ -27,6 +28,10 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Food first: it needs no Samsung Health permission, and the phone may have unsent entries.
+        FoodRepo.init(applicationContext)
+        Log.i(TAG, "Background food sync: " + FoodRepo.sync())
+
         val store = HealthDataService.getStore(applicationContext)
         val needed = setOf(Permission.of(DataTypes.EXERCISE, AccessType.READ))
         try {
